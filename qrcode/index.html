@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW"><head><meta charset="utf-8">
+<title>圖片變 QR Code</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ff9470,#4a1a22);--ink:light-dark(#2b0f1a,#ffeae0);--card:light-dark(#fff,#2b0f16);--line:light-dark(#2b0f1a,#c98a78);--blue:light-dark(#2436c9,#aab6ff);--onblue:light-dark(#fff,#14154a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Huninn,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;overflow-x:clip}
+main{max-width:1200px;margin:auto;padding:28px max(16px,3vw) 48px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:20px 40px;align-items:start}
+h1{font-size:clamp(32px,4.6vw,50px);line-height:1.05;margin:0 0 6px;font-weight:400}
+p{margin:0}
+form{display:grid;gap:18px}
+#stage{position:sticky;top:16px}
+#paper{background:#fff;aspect-ratio:1;display:grid;place-items:center;box-shadow:10px 10px 0 var(--line);border:2px solid var(--line)}
+#paper img{width:100%;display:block}#paper.busy img{opacity:.35}
+#status{margin:22px 0 12px;min-height:1.6em}
+label,.lab{display:block;margin-bottom:4px}
+input[type=text]{width:100%;height:48px;font:inherit;font-size:17px;padding:0 12px;border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px}
+#drop{display:flex;gap:14px;align-items:center;border:2px dashed var(--line);border-radius:8px;padding:10px;background:var(--card);cursor:pointer;min-height:92px;margin:0}
+#drop.over{outline:3px solid var(--blue)}
+#drop canvas{width:72px;height:72px;flex:none;background:#fff;border-radius:4px}
+#file{position:absolute;opacity:0;width:1px;height:1px}
+#file:focus-visible+#drop,:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+small{font-size:14px;display:block}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg input{position:absolute;opacity:0}
+.seg label{margin:0;padding:9px 16px;min-height:44px;border:2px solid var(--line);border-radius:22px;cursor:pointer;background:var(--card)}
+.seg input:checked+label{background:var(--blue);color:var(--onblue);border-color:var(--blue)}
+.seg input:focus-visible+label{outline:3px solid var(--blue);outline-offset:2px}
+.rows{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 14px;align-items:center}
+.rows label{margin:0}input[type=range]{width:100%;height:44px;accent-color:var(--blue);margin:0}
+.cols{display:flex;gap:18px;flex-wrap:wrap}.cols label{margin:0;display:flex;gap:8px;align-items:center}
+input[type=color]{width:44px;height:44px;padding:2px;border:2px solid var(--line);border-radius:8px;background:var(--card)}
+button{font:inherit;min-height:48px;padding:0 20px;border-radius:8px;border:2px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.main{background:var(--blue);color:var(--onblue);border-color:var(--blue)}button:disabled{opacity:.45;cursor:default}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+@media(max-width:640px){main{grid-template-columns:minmax(0,1fr)}#stage{position:static;grid-row:2}#head{grid-row:1}form{grid-row:3}#paper{box-shadow:6px 6px 0 var(--line)}}
+@media(min-width:641px){#stage{grid-column:2;grid-row:1/3}}
+</style></head><body>
+<main>
+<header id="head"><h1>圖片變 QR Code</h1><p>貼上網址、放一張圖，圖案會長進 QR Code 裡。圖片只在你的瀏覽器裡處理，不會上傳。</p></header>
+<section id="stage" aria-label="成品"><div id="paper"><img id="out" alt="產生的 QR Code"></div>
+<p id="status" role="status">準備中</p>
+<div class="btns"><button class="main" id="png" type="button" disabled>下載 PNG</button><button id="svg" type="button" disabled>下載 SVG</button></div>
+<small id="savehint" style="margin-top:8px"></small></section>
+<form id="f">
+<div><label for="url">掃描後開啟的網址</label><input type="text" id="url" inputmode="url" autocomplete="off" spellcheck="false" value="https://example.com/"><small id="urlhint"></small></div>
+<div><span class="lab">圖片</span><input type="file" id="file" accept="image/*"><label id="drop" for="file"><canvas id="thumb" width="144" height="144"></canvas><span><span id="fname">目前是示範圖</span><small>點這裡選圖，或把圖拖進來、直接貼上</small></span></label></div>
+<div><span class="lab">風格</span><div class="seg"><input type="radio" name="style" id="s-auto" value="auto" checked><label for="s-auto">自動判斷</label><input type="radio" name="style" id="s-art" value="art"><label for="s-art">線稿、標誌</label><input type="radio" name="style" id="s-photo" value="photo"><label for="s-photo">照片、全彩圖</label></div></div>
+<div class="rows"><label for="size">大小</label><input type="range" id="size" min="40" max="220" value="100"><label for="mx">左右</label><input type="range" id="mx" min="-50" max="50" value="0"><label for="my">上下</label><input type="range" id="my" min="-50" max="50" value="0"><label for="th">深色範圍</label><input type="range" id="th" min="-60" max="60" value="0"></div>
+<div><span class="lab">背景花紋</span><div class="seg"><input type="radio" name="pat" id="p-wave" value="wave" checked><label for="p-wave">水波</label><input type="radio" name="pat" id="p-dot" value="dot"><label for="p-dot">圓點</label><input type="radio" name="pat" id="p-heart" value="heart"><label for="p-heart">愛心</label></div></div>
+<div class="cols"><label><input type="color" id="c-ink" value="#1d2a44">定位框</label><label><input type="color" id="c-pat" value="#35507a">花紋</label><label><input type="color" id="c-bg" value="#fffdf7">底色</label></div>
+<div class="btns"><button id="reset" type="button">還原調整與顏色</button></div>
+</form>
+</main>
+<script src="vendor/jsQR.js"></script>
+<script id="engine">
+// QR 求解器(QArt 原理):網址後面的填充位元可任意更改,解方程式讓格子盡量等於圖片。版本固定 6-L(41x41)。
+function engine(){
+  const N=41,BLK=2,DATA=68,EC=18,TOTAL=172,NB=1376,BITS=BLK*DATA*8,W=NB/32;
+  const MASK=[(y,x)=>(x+y)%2==0,(y,x)=>y%2==0,(y,x)=>x%3==0,(y,x)=>(x+y)%3==0,(y,x)=>((y>>1)+(x/3|0))%2==0,(y,x)=>x*y%2+x*y%3==0,(y,x)=>(x*y%2+x*y%3)%2==0,(y,x)=>((x+y)%2+x*y%3)%2==0];
+  const EXP=[1],LOG=[];for(let i=1;i<512;i++){const t=EXP[i-1]<<1;EXP[i]=t&256?t^0x11d:t}for(let i=0;i<255;i++)LOG[EXP[i]]=i;
+  const mul=(a,b)=>a&&b?EXP[LOG[a]+LOG[b]]:0;
+  let GEN=[1];for(let i=0;i<EC;i++){const g=[...GEN,0];GEN.forEach((v,j)=>g[j+1]^=mul(v,EXP[i]));GEN=g}
+  const ecc=d=>{const r=[...d,...Array(EC).fill(0)];for(let i=0;i<d.length;i++){const c=r[i];if(c)GEN.forEach((g,j)=>r[i+j]^=mul(g,c))}return r.slice(d.length)};
+  // 固定圖樣
+  const func=new Uint8Array(N*N),base=new Uint8Array(N*N),set=(y,x,v)=>{func[y*N+x]=1;base[y*N+x]=v};
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    if(y<9&&x<9||y<9&&x>=N-8||y>=N-8&&x<9)set(y,x,0);
+    if(y==6||x==6)set(y,x,+((x+y)%2==0));
+    if(y>=32&&y<37&&x>=32&&x<37){const r=Math.max(Math.abs(y-34),Math.abs(x-34));set(y,x,+(r!=1))}}
+  for(const [a,b] of [[0,0],[0,N-7],[N-7,0]])for(let y=-1;y<8;y++)for(let x=-1;x<8;x++){const Y=a+y,X=b+x;if(Y<0||X<0||Y>=N||X>=N)continue;const r=Math.max(Math.abs(y-3),Math.abs(x-3));set(Y,X,+(r<2||r==3))}
+  const POS=[];for(let x=N-1,up=true;x>0;x-=2,up=!up){if(x==6)x--;for(let i=0;i<N;i++){const y=up?N-1-i:i;for(const c of [x,x-1])if(!func[y*N+c])POS.push(y*N+c)}}
+  const format=(M,m)=>{let d=(1<<3|m),r=d<<10;for(let i=14;i>=10;i--)if(r>>i&1)r^=0x537<<(i-10);const b=(d<<10|r)^0x5412,g=i=>b>>i&1;
+    for(let i=0;i<6;i++)M[i*N+8]=g(i);M[7*N+8]=g(6);M[8*N+8]=g(7);M[8*N+7]=g(8);for(let i=9;i<15;i++)M[8*N+14-i]=g(i);
+    for(let i=0;i<8;i++)M[8*N+N-1-i]=g(i);for(let i=8;i<15;i++)M[(N-15+i)*N+8]=g(i);M[(N-8)*N+8]=1};
+  const codewords=data=>{const b=[data.slice(0,DATA),data.slice(DATA)],e=b.map(ecc),s=[];for(let i=0;i<DATA;i++)s.push(b[0][i],b[1][i]);for(let i=0;i<EC;i++)s.push(e[0][i],e[1][i]);return s};
+  const pack=s=>{const o=new Uint32Array(W);s.forEach((v,i)=>o[i>>2]|=v<<(24-8*(i&3)));return o},bit=(a,c)=>a[c>>5]>>>(31-(c&31))&1;
+  const maxBytes=BLK*DATA-2;
+  function solve(bytes,target,weight){
+    const bits=[0,1,0,0];const push=(v,n)=>{for(let i=n-1;i>=0;i--)bits.push(v>>i&1)};push(bytes.length,8);bytes.forEach(b=>push(b,8));
+    for(let i=0;i<4&&bits.length<BITS;i++)bits.push(0);const fixed=bits.length,data=Array(BLK*DATA).fill(0);bits.forEach((b,i)=>data[i>>3]|=b<<(7-i%8));
+    const start=pack(codewords(data)),units=[];
+    for(let i=fixed;i<BITS;i++){const d=Array(BLK*DATA).fill(0);d[i>>3]=128>>i%8;units.push(pack(codewords(d)))}
+    const w=Float32Array.from({length:NB},(_,i)=>weight[POS[i]]);
+    const order=[...w.keys()].map(i=>[w[i]+((i*7919)%997)*1e-6,i]).sort((a,b)=>b[0]-a[0]).map(v=>v[1]);
+    // 高斯消去只和權重有關,八種遮罩共用
+    const B=units.map(u=>u.slice()),piv=[];let r=0;
+    for(const c of order){let k=r;while(k<B.length&&!bit(B[k],c))k++;if(k==B.length)continue;[B[r],B[k]]=[B[k],B[r]];
+      const R=B[r];for(let i=0;i<B.length;i++)if(i!=r&&bit(B[i],c)){const q=B[i];for(let j=0;j<W;j++)q[j]^=R[j]}piv.push(c);if(++r==B.length)break}
+    let best=null;
+    const results=MASK.map((f,m)=>{const want=Uint8Array.from({length:NB},(_,i)=>target[POS[i]]^(f(POS[i]/N|0,POS[i]%N)?1:0)),cur=start.slice();
+      piv.forEach((c,i)=>{if(bit(cur,c)!=want[c])for(let j=0;j<W;j++)cur[j]^=B[i][j]});
+      let cost=0;for(let c=0;c<NB;c++)if(bit(cur,c)!=want[c])cost+=w[c];return{m,want,cur,cost}}).sort((a,b)=>a.cost-b.cost).slice(0,2);
+    const isP=new Uint8Array(NB);piv.forEach(c=>isP[c]=1);const rest=[];for(let c=0;c<NB;c++)if(!isP[c])rest.push(c);
+    const dense=B.map(q=>Uint8Array.from(rest,c=>bit(q,c)));
+    for(const s of results){let c0=s.cost,bc=c0,bcur=s.cur.slice();const sg=new Float32Array(rest.length),L=350;
+      for(let t=0;t<L;t++){rest.forEach((c,i)=>sg[i]=bit(s.cur,c)!=s.want[c]?w[c]:-w[c]);const T=1.2*(1-t/L)+.005;let bj=-1,bg=-1e9,g0=0;
+        for(let j=0;j<dense.length;j++){const d=dense[j];let g=bit(s.cur,piv[j])!=s.want[piv[j]]?w[piv[j]]:-w[piv[j]];const raw0=g;for(let i=0;i<d.length;i++)if(d[i])g+=sg[i];const n=g-Math.log(-Math.log(Math.random()+1e-12)+1e-12)*T*.35;if(n>bg){bg=n;bj=j;g0=g}}
+        if(bj<0||g0<=0&&Math.random()>Math.exp(g0/T))continue;for(let j=0;j<W;j++)s.cur[j]^=B[bj][j];c0-=g0;if(c0<bc-1e-4){bc=c0;bcur=s.cur.slice()}}
+      if(!best||bc<best.cost)best={cost:bc,cur:bcur,want:s.want,m:s.m}}
+    // 每個區塊故意讓 2 個碼字出錯換取好看(最多可修復 9 個)
+    const out=Uint8Array.from({length:NB},(_,c)=>bit(best.cur,c));
+    for(let b=0;b<BLK;b++){const e=[];for(let i=b;i<TOTAL;i+=BLK){let v=0;for(let c=i*8;c<i*8+8;c++)if(out[c]!=best.want[c])v+=w[c];e.push([v,i])}
+      e.sort((p,q)=>q[0]-p[0]).slice(0,2).forEach(([v,i])=>{if(v>1)for(let c=i*8;c<i*8+8;c++)if(w[c]>.3)out[c]=best.want[c]})}
+    const M=base.slice();out.forEach((v,c)=>M[POS[c]]=v^(MASK[best.m](POS[c]/N|0,POS[c]%N)?1:0));
+    for(let i=NB;i<POS.length;i++)M[POS[i]]=+MASK[best.m](POS[i]/N|0,POS[i]%N);format(M,best.m);return M}
+  return{N,func,solve,maxBytes}}
+</script>
+<script>{
+const $=i=>document.getElementById(i),E=engine(),N=E.N,S=20,P=N*S,Q=4;
+const lum=(r,g,b)=>.299*r+.587*g+.114*b,hex=c=>'#'+c.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join(''),rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+// 保留色相,把亮度推到 t
+const toLum=(c,t)=>{const l=lum(...c);if(l>t)return c.map(v=>v*t/l);const k=(t-l)/(255-l||1);return c.map(v=>v+(255-v)*k)};
+const darker=(c,t)=>lum(...c)>t?toLum(c,t):c,lighter=(c,t)=>lum(...c)<t?toLum(c,t):c;
+const canvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h}),ctx=c=>c.getContext('2d',{willReadFrequently:true});
+let src,name='目前是示範圖',custom={},result=null,run=0,timer;
+const worker=new Worker(URL.createObjectURL(new Blob([engine.toString()+';const E=engine();onmessage=e=>postMessage({id:e.data.id,M:E.solve(e.data.bytes,e.data.target,e.data.weight)})'],{type:'text/javascript'})));
+const jobs={};worker.onmessage=e=>{jobs[e.data.id]?.(e.data.M);delete jobs[e.data.id]};
+const solve=(id,bytes,target,weight)=>new Promise(r=>{jobs[id]=r;worker.postMessage({id,bytes,target,weight})});
+
+function sample(){const c=canvas(1000,800),d=ctx(c);d.fillStyle='#fff';d.fillRect(0,0,1000,800);d.lineWidth=34;d.lineCap=d.lineJoin='round';d.strokeStyle='#1d2a44';d.fillStyle='#ffd9a0';
+  d.beginPath();d.moveTo(195,440);d.lineTo(170,60);d.lineTo(380,200);d.lineTo(620,200);d.lineTo(830,60);d.lineTo(805,440);d.bezierCurveTo(800,860,200,860,195,440);d.fill();d.stroke();
+  d.fillStyle='#1d2a44';for(const x of[365,635]){d.beginPath();d.arc(x,400,40,0,7);d.fill()}
+  d.beginPath();d.arc(455,500,45,.2,Math.PI);d.stroke();d.beginPath();d.arc(545,500,45,0,Math.PI-.2);d.stroke();return c}
+
+/** 圖片四周的顏色若很一致就當作背景 */
+function inspect(c){const d=ctx(c).getImageData(0,0,c.width,c.height).data,w=c.width,h=c.height,px=[];
+  for(let i=0;i<w;i+=4)for(const y of[1,h-2])px.push((y*w+i)*4);for(let i=0;i<h;i+=4)for(const x of[1,w-2])px.push((i*w+x)*4);
+  const med=[0,1,2].map(k=>px.map(p=>d[p+k]).sort((a,b)=>a-b)[px.length>>1]),near=px.filter(p=>Math.abs(d[p]-med[0])+Math.abs(d[p+1]-med[1])+Math.abs(d[p+2]-med[2])<60).length/px.length;
+  // 去掉單色邊後的主體範圍
+  let x0=w,y0=h,x1=0,y1=0;if(near>.8)for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){const p=(y*w+x)*4;if(Math.abs(d[p]-med[0])+Math.abs(d[p+1]-med[1])+Math.abs(d[p+2]-med[2])>75){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}}
+  const plain=near>.8&&x1>x0&&y1>y0;return{plain,bg:med,box:plain?[x0,y0,x1-x0+2,y1-y0+2]:[0,0,w,h]}}
+
+const pick=n=>document.querySelector(`input[name=${n}]:checked`).value;
+function options(){return{style:pick('style'),pat:pick('pat'),size:+$('size').value,mx:+$('mx').value,my:+$('my').value,th:+$('th').value}}
+
+/** 擺好圖片,換成「每格想要黑或白」以及上色後的底圖 */
+function prepare(o){
+  const inf=src.info,art=o.style=='art'||o.style=='auto'&&inf.plain,[sx,sy,sw,sh]=art?inf.box:[0,0,src.c.width,src.c.height];
+  const c=canvas(P,P),d=ctx(c),paper=inf.plain?inf.bg:[255,255,255];d.fillStyle=hex(paper);d.fillRect(0,0,P,P);
+  const fit=art?Math.min(35*S/sw,25.5*S/sh):Math.max(P/sw,P/sh),k=fit*o.size/100,dw=sw*k,dh=sh*k;
+  d.imageSmoothingQuality='high';d.drawImage(src.c,sx,sy,sw,sh,(P-dw)/2+o.mx/100*P,(P-dh)/2+o.my/100*P,dw,dh);
+  const im=d.getImageData(0,0,P,P),a=im.data,dark=inf.plain&&art&&lum(...inf.bg)<110; // 深底圖:底色視為紙,亮色主體反過來當墨
+  const L=new Float32Array(P*P);for(let i=0;i<P*P;i++){const l=lum(a[i*4],a[i*4+1],a[i*4+2]);L[i]=dark?255-l:l}
+  const hist=new Uint32Array(256);L.forEach(v=>hist[v|0]++);let th=128;
+  {let sum=0,tot=P*P;hist.forEach((n,i)=>sum+=n*i);let wB=0,sB=0,mx=-1;for(let i=0;i<256;i++){wB+=hist[i];if(!wB||wB==tot)continue;sB+=i*hist[i];const v=wB*(tot-wB)*(sB/wB-(sum-sB)/(tot-wB))**2;if(v>mx){mx=v;th=i}}}
+  th=(art?Math.min(th+1,190):th)+o.th;
+  const reg=new Uint8Array(P*P);for(let i=0;i<P*P;i++)reg[i]=!art||!inf.plain||Math.abs(a[i*4]-paper[0])+Math.abs(a[i*4+1]-paper[1])+Math.abs(a[i*4+2]-paper[2])>75?1:0;
+  if(art&&inf.plain){ // 封閉輪廓內部也算主體:從外圍淹水,淹不到的就是內部
+    const seen=new Uint8Array(P*P),st=[];for(let i=0;i<P;i++)for(const p of[i,(P-1)*P+i,i*P,i*P+P-1])if(!reg[p]&&!seen[p]){seen[p]=1;st.push(p)}
+    while(st.length){const p=st.pop(),x=p%P;for(const q of[x?p-1:-1,x<P-1?p+1:-1,p-P,p+P])if(q>=0&&q<P*P&&!reg[q]&&!seen[q]){seen[q]=1;st.push(q)}}
+    for(let i=0;i<P*P;i++)reg[i]=+!seen[i]}
+  // 取色
+  let ik=[0,0,0],n=0,sat=[0,0,0],sn=0;for(let i=0;i<P*P;i+=7)if(reg[i]){const p=[a[i*4],a[i*4+1],a[i*4+2]],s=Math.max(...p)-Math.min(...p);if(L[i]<th){p.forEach((v,j)=>ik[j]+=v);n++}const q=s*s;p.forEach((v,j)=>sat[j]+=v*q);sn+=q}
+  ik=n?ik.map(v=>v/n):[30,30,40];sat=sn>2e5?sat.map(v=>v/sn):ik;
+  const col={ink:custom['c-ink']||hex(darker(ik,55)),pat:custom['c-pat']||hex(darker(sat,95)),bg:custom['c-bg']||hex(lighter(dark||!inf.plain||!art?[255,253,247]:inf.bg,245))};
+  const target=new Uint8Array(N*N),weight=new Float32Array(N*N),region=new Uint8Array(N*N);
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){let ink=0,r=0,l=0,m=0;for(let j=4;j<16;j++)for(let i=4;i<16;i++){const p=(y*S+j)*P+x*S+i;ink+=L[p]<th;l+=L[p];m++}
+    for(let j=0;j<S;j+=2)for(let i=0;i<S;i+=2)r+=reg[(y*S+j)*P+x*S+i];const q=y*N+x,f=ink/m;region[q]=+(r>30);
+    if(region[q]){target[q]=+(f>.5);weight[q]=art?.6+6*Math.abs(f-.5):.3+Math.min(3,Math.abs(l/m-th)/25)}else{target[q]=+(y%2==0&&o.pat=='wave');weight[q]=.04}}
+  return{art,im,L,th,reg,region,target,weight,col,dark}}
+
+const HEART='c-.16-.3-.56-.22-.56.1c0 .26.34.46.56.66c.22-.2.56-.4.56-.66c0-.32-.4-.4-.56-.1z';
+/** 組成 SVG;hard 越大,格子的記號越明顯 */
+function draw(pr,M,o,hard){
+  const{art,im,L,th,region,reg,col,dark}=pr,a=new Uint8ClampedArray(im.data),bg=rgb(col.bg),ink=rgb(col.ink),hi=205,dk=[95,82,65][hard],lt=[178,195,212][hard];
+  for(let i=0;i<P*P;i++){let p=[a[i*4],a[i*4+1],a[i*4+2]];
+    if(!reg[i])p=bg;else if(art)p=L[i]<th?(dark?darker(p.map(v=>v*.45),70):darker(p,75)):dark?bg:lighter(p,hi);
+    else p=L[i]<th?darker(p,dk):lighter(p,lt);
+    a[i*4]=p[0];a[i*4+1]=p[1];a[i*4+2]=p[2];a[i*4+3]=255}
+  const c=canvas(P,P);ctx(c).putImageData(new ImageData(a,P,P),0,0);
+  const finder=(y,x)=>y<8&&(x<8||x>=N-8)||y>=N-8&&x<8||y>=32&&y<37&&x>=32&&x<37,o1=[],wave=[];
+  const avg=(x,y)=>{let s=[0,0,0],n=0;for(let j=5;j<15;j++)for(let i=5;i<15;i++){const p=((y*S+j)*P+x*S+i)*4;s[0]+=a[p];s[1]+=a[p+1];s[2]+=a[p+2];n++}return s.map(v=>v/n)};
+  const R=[.38,.43,.48][hard],lo=art?115:dk+12,up=art?165:lt-12;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){if(finder(y,x))continue;const q=y*N+x,X=x+.5,Y=y+.5;
+    if(!region[q]&&M[q]){
+      if(o.pat=='heart'){wave.push(`M${X} ${Y-.24}${HEART}`);continue}
+      if(o.pat=='dot'){wave.push(`M${X} ${Y}h.01`);continue}
+      let e=x;while(e+1<N&&M[y*N+e+1]&&!region[y*N+e+1]&&!finder(y,e+1))e++;
+      wave.push(`M${X} ${Y}`+(e==x?'h.01':Array.from({length:e-x},(_,i)=>`q.5 ${i%2?-.3:.3} 1 0`).join('')));x=e;continue}
+    const v=avg(x,y),l=lum(...v);
+    if(M[q]&&l>lo)o1.push(`<circle cx="${X}" cy="${Y}" r="${R+(art?.04:0)}" fill="${art?col.ink:hex(toLum(v,55))}"/>`);
+    if(!M[q]&&l<up)o1.push(`<circle cx="${X}" cy="${Y}" r="${R}" fill="${hex(toLum(v.map((t,i)=>art?t*.25+bg[i]*.75:t),art?245:240))}"/>`)}
+  const eye=(x,y,n,i)=>`<rect x="${x-(n==7?.6:.15)}" y="${y-(n==7?.6:.15)}" width="${n+(n==7?1.2:.3)}" height="${n+(n==7?1.2:.3)}" rx="1.3" fill="${col.bg}"/><rect x="${x+.5}" y="${y+.5}" width="${n-1}" height="${n-1}" rx=".7" fill="none" stroke="${col.ink}"/><rect x="${x+2}" y="${y+2}" width="${i}" height="${i}" rx=".5" fill="${col.ink}"/>`;
+  const T=N+2*Q,hs=o.pat=='heart';
+  return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${T} ${T}" width="${T*32}" height="${T*32}"><rect width="${T}" height="${T}" fill="${col.bg}"/><g transform="translate(${Q} ${Q})"><image width="${N}" height="${N}" href="${c.toDataURL('image/png')}"/><path d="${wave.join('')}" fill="${hs?col.pat:'none'}" stroke="${col.pat}" stroke-width="${hs?.2:.82}" stroke-linecap="round" stroke-linejoin="round"/>${o1.join('')}${eye(0,0,7,3)+eye(N-7,0,7,3)+eye(0,N-7,7,3)+eye(32,32,5,1)}</g></svg>`}
+
+const load=u=>new Promise((r,j)=>{const i=new Image;i.onload=()=>r(i);i.onerror=j;i.src=u});
+/** 實際解碼:原尺寸、縮小、模糊、旋轉 */
+function scans(big,text){
+  const t=(w,rot,blur,bin)=>{const c=canvas(w,w),d=ctx(c);d.fillStyle='#fff';d.fillRect(0,0,w,w);let s=big;if(blur){s=canvas(blur,blur);const e=ctx(s);e.imageSmoothingQuality='high';e.drawImage(big,0,0,blur,blur)}d.translate(w/2,w/2);d.rotate(rot);const k=rot?.82:1;d.imageSmoothingQuality='high';d.drawImage(s,-w/2*k,-w/2*k,w*k,w*k);const m=d.getImageData(0,0,w,w);if(bin)for(let i=0;i<m.data.length;i+=4){const v=lum(m.data[i],m.data[i+1],m.data[i+2])<140?0:255;m.data[i]=m.data[i+1]=m.data[i+2]=v}return jsQR(m.data,w,w)?.data===text};
+  return[t(800,0),t(300,0),t(600,0,170),t(600,.2),t(400,0,0,1)]}
+
+const TRACK=/^(utm_\w+|fbclid|gclid|igshid|igsh|msclkid|mc_eid)$/;
+function link(){let s=$('url').value.trim();if(!s)return{err:'請先輸入網址。'};if(!/^[a-z][a-z0-9+.-]*:/i.test(s))s='https://'+s;let u;try{u=new URL(s)}catch{return{err:'這個網址格式不對，請再檢查一次。'}}
+  const cut=[...u.searchParams.keys()].filter(k=>TRACK.test(k));cut.forEach(k=>u.searchParams.delete(k));const bytes=[...new TextEncoder().encode(u.href)];
+  if(bytes.length>E.maxBytes-4)return{err:`網址太長（${bytes.length} 字元，上限 ${E.maxBytes-4}），請先用短網址。`};
+  return{text:u.href,bytes,note:[cut.length?'已自動去掉追蹤參數。':'',bytes.length>70?'網址偏長，圖案會比較雜；改用短網址會更清楚。':''].join('')}}
+
+async function make(){const id=++run,l=link(),say=t=>$('status').textContent=t;$('urlhint').textContent=l.note||'';result=null;$('png').disabled=$('svg').disabled=true;
+  if(l.err){say(l.err);$('paper').classList.add('busy');return}
+  if(typeof jsQR!='function'){say('試掃元件沒有載入，請檢查網路後重新整理。');return}
+  say('正在把圖案排進格子');$('paper').classList.add('busy');
+  try{const o=options(),pr=prepare(o);for(const k of['ink','pat','bg'])$('c-'+k).value=pr.col[k];
+    const M=await solve(id,l.bytes,pr.target,pr.weight);if(id!=run)return;let ok,svg,big;
+    for(let h=0;h<3;h++){svg=draw(pr,M,o,h);const im=await load('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));big=canvas(im.width,im.height);ctx(big).drawImage(im,0,0);if(id!=run)return;ok=scans(big,l.text);if(ok.every(Boolean))break}
+    const n=ok.filter(Boolean).length;$('out').src=big.toDataURL('image/png');$('paper').classList.remove('busy');
+    say(n==5?'掃得到。原尺寸、縮小、模糊、旋轉、純黑白都試過了，印刷前請再用手機確認一次。':n?`${5-n} 項試掃沒過，可能不好掃。試試調整深色範圍、縮小圖片或加深顏色。`:'掃不到。請調整深色範圍、換對比更強的顏色，或換一張圖。');
+    if(n){result={svg,big};$('png').disabled=$('svg').disabled=false}
+  }catch(e){console.error(e);if(id==run)say('這張圖處理失敗，請換一張 PNG 或 JPG 試試。')}}
+const later=()=>{clearTimeout(timer);timer=setTimeout(make,250)};
+
+function thumb(){const d=ctx($('thumb')),k=Math.min(144/src.c.width,144/src.c.height),w=src.c.width*k,h=src.c.height*k;d.clearRect(0,0,144,144);d.drawImage(src.c,(144-w)/2,(144-h)/2,w,h);$('fname').textContent=name}
+function use(c,n){src={c,info:inspect(c)};name=n;thumb()}
+async function take(file){if(!file)return;const u=URL.createObjectURL(file);try{const i=await load(u),iw=i.naturalWidth||800,ih=i.naturalHeight||800,k=Math.min(1,1000/Math.max(iw,ih)),c=canvas(Math.max(8,Math.round(iw*k)),Math.max(8,Math.round(ih*k))),d=ctx(c);d.fillStyle='#fff';d.fillRect(0,0,c.width,c.height);d.imageSmoothingQuality='high';d.drawImage(i,0,0,c.width,c.height);
+    custom={};for(const k of['size','mx','my','th'])$(k).value=$(k).defaultValue;use(c,file.name||'貼上的圖片');make()}catch{$('status').textContent='讀不到這個檔案，請換成 PNG 或 JPG。'}finally{URL.revokeObjectURL(u)}}
+
+$('f').addEventListener('submit',e=>{e.preventDefault();make()});
+$('file').addEventListener('change',e=>{take(e.target.files[0]);e.target.value=''});
+for(const i of['url','size','mx','my','th'])$(i).addEventListener('input',later);
+document.querySelectorAll('.seg input').forEach(i=>i.addEventListener('change',make));
+for(const i of['c-ink','c-pat','c-bg'])$(i).addEventListener('input',e=>{custom[i]=e.target.value;later()});
+$('reset').addEventListener('click',()=>{custom={};for(const k of['size','mx','my','th'])$(k).value=$(k).defaultValue;make()});
+addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('over')});addEventListener('dragleave',()=>$('drop').classList.remove('over'));
+addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('over');take([...e.dataTransfer.files].find(f=>f.type.startsWith('image/')))});
+addEventListener('paste',e=>{const f=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'));if(f){e.preventDefault();take(f)}});
+
+// 下載:在 Claude 頁面用平台功能,單獨開啟檔案時用一般下載
+let saver=null;const inClaude=!!window.claude?.use;
+if(inClaude)claude.use('downloads').then(d=>{saver=d;if(!d){$('png').hidden=$('svg').hidden=true;$('savehint').textContent='這裡不能直接下載，請在 QR Code 圖片上按右鍵或長按來儲存。'}});
+async function save(filename,data){try{if(saver)await saver.save({filename,data});else if(!inClaude){const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click()}else $('savehint').textContent='下載功能還在準備，請稍候再按一次。'}catch{$('savehint').textContent='沒有存檔。也可以在圖片上按右鍵或長按來儲存。'}}
+$('png').addEventListener('click',()=>result&&result.big.toBlob(b=>save('qrcode.png',b),'image/png'));
+$('svg').addEventListener('click',()=>result&&save('qrcode.svg',new Blob([result.svg],{type:'image/svg+xml'})));
+
+const radios=()=>[...document.querySelectorAll('.seg input:checked')].map(i=>i.id),hot=window.claude?.hot;
+hot?.snapshot?.(()=>({url:$('url').value,r:radios(),v:['size','mx','my','th'].map(i=>$(i).value),custom,name,img:name=='目前是示範圖'?null:src.c.toDataURL('image/jpeg',.9)}));
+async function start(d){use(sample(),name);if(d?.url!=null){$('url').value=d.url;d.r?.forEach(i=>{if($(i))$(i).checked=true});['size','mx','my','th'].forEach((i,k)=>$(i).value=d.v[k]);custom=d.custom||{};if(d.img){const i=await load(d.img),c=canvas(i.width,i.height);ctx(c).drawImage(i,0,0);use(c,d.name)}}make()}
+hot?.ready?hot.ready(start):start(hot?.data);
+}</script></body></html>
