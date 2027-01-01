@@ -49,6 +49,7 @@ button.main{background:var(--blue);color:var(--onblue);border-color:var(--blue)}
 <div><label for="url">掃描後開啟的網址</label><input type="text" id="url" inputmode="url" autocomplete="off" spellcheck="false" value="https://example.com/"><small id="urlhint"></small></div>
 <div><span class="lab">圖片</span><input type="file" id="file" accept="image/*"><label id="drop" for="file"><canvas id="thumb" width="144" height="144"></canvas><span><span id="fname">目前是示範圖</span><small>點這裡選圖，或把圖拖進來、直接貼上</small></span></label></div>
 <div><span class="lab">風格</span><div class="seg"><input type="radio" name="style" id="s-auto" value="auto" checked><label for="s-auto">自動判斷</label><input type="radio" name="style" id="s-art" value="art"><label for="s-art">線稿、標誌</label><input type="radio" name="style" id="s-person" value="person"><label for="s-person">人像融入</label><input type="radio" name="style" id="s-win" value="win"><label for="s-win">照片置中</label><input type="radio" name="style" id="s-card" value="card"><label for="s-card">照片卡片</label><input type="radio" name="style" id="s-photo" value="photo"><label for="s-photo">滿版圓點</label></div><small id="stylehint" style="margin-top:6px"></small></div>
+<div id="artrow" hidden><span class="lab">人物畫風</span><div class="seg"><input type="radio" name="look" id="l-sketch" value="sketch" checked><label for="l-sketch">素描</label><input type="radio" name="look" id="l-real" value="real"><label for="l-real">原照片</label></div></div>
 <div class="rows" id="tune"><label for="size">大小</label><input type="range" id="size" min="40" max="220" value="100"><label for="mx">左右</label><input type="range" id="mx" min="-50" max="50" value="0"><label for="my">上下</label><input type="range" id="my" min="-50" max="50" value="0"><label for="th">深色範圍</label><input type="range" id="th" min="-60" max="60" value="0"></div>
 <div><span class="lab">背景花紋</span><div class="seg"><input type="radio" name="pat" id="p-wave" value="wave" checked><label for="p-wave">水波</label><input type="radio" name="pat" id="p-dot" value="dot"><label for="p-dot">圓點</label><input type="radio" name="pat" id="p-heart" value="heart"><label for="p-heart">愛心</label></div></div>
 <div class="cols"><label><input type="color" id="c-ink" value="#1d2a44">定位框</label><label><input type="color" id="c-pat" value="#35507a">花紋</label><label><input type="color" id="c-bg" value="#fffdf7">底色</label></div>
@@ -137,7 +138,7 @@ function inspect(c){const d=ctx(c).getImageData(0,0,c.width,c.height).data,w=c.w
   const colors=[...bins.values()].filter(n=>n>tot*.0008).length;return{plain,colors,bg:med,box:plain?[x0,y0,x1-x0+2,y1-y0+2]:[0,0,w,h]}}
 
 const pick=n=>document.querySelector(`input[name=${n}]:checked`).value;
-function options(){return{style:pick('style'),pat:pick('pat'),size:+$('size').value,mx:+$('mx').value,my:+$('my').value,th:+$('th').value}}
+function options(){return{style:pick('style'),pat:pick('pat'),look:pick('look'),size:+$('size').value,mx:+$('mx').value,my:+$('my').value,th:+$('th').value}}
 
 const kind=o=>o.style!='auto'?o.style:src.info.plain&&src.info.colors<70?'art':'card';
 const HINT={person:'人物去背後長進 QR Code，臉上不放任何記號，需要的格子織進頭髮和衣服。適合單人、臉部清楚的照片。',art:'主體完整保留，周圍的格子變成花紋。',win:'照片原樣放在中間，不加點也不改色。網址越短越好掃，可用大小、左右、上下調整取景。',card:'完整照片在上，QR Code 在下，最好掃，人像建議用這個。',photo:'照片鋪滿並加上圓點，適合風景或圖案，不適合人像。'};
@@ -174,9 +175,21 @@ async function findPerson(){
   const lo=canvas(200,Math.round(200*c.height/c.width)),ld=ctx(lo);ld.imageSmoothingQuality='high';ld.drawImage(mc,0,0,lo.width,lo.height);const up=canvas(c.width,c.height),ud=ctx(up);ud.imageSmoothingQuality='high';ud.drawImage(lo,0,0,c.width,c.height);
   const ua=ud.getImageData(0,0,c.width,c.height).data,ci=d.getImageData(0,0,c.width,c.height);for(let i=3;i<ua.length;i+=4){const t=Math.max(0,Math.min(1,(ua[i]/255-.5)/.25));ci.data[i]=255*t*t*(3-2*t)}d.putImageData(ci,0,0);
   return me.person={cut:c,top:top*c.height/m.height,face:{x:b.originX-x0,y:b.originY-y0,w:b.width,h:b.height}}}
+/** 鉛筆素描:以模糊版相除取出線條,再疊上明暗與斜線筆觸 */
+function sketch(p){
+  if(p.sketch)return p.sketch;const u=300/p.face.w,w=Math.round(p.cut.width*u),h=Math.round(p.cut.height*u),c=canvas(w,h),d=ctx(c);d.imageSmoothingQuality='high';d.drawImage(p.cut,0,0,w,h);
+  const im=d.getImageData(0,0,w,h),a=im.data,n=w*h,g=new Float32Array(n),al=new Float32Array(n);for(let i=0;i<n;i++){al[i]=a[i*4+3]/255;g[i]=lum(a[i*4],a[i*4+1],a[i*4+2])*al[i]+250*(1-al[i])}
+  const blur=(s,R)=>{let x=s;for(let k=0;k<2;k++){const t=new Float32Array(n),o=new Float32Array(n);for(let y=0;y<h;y++){let v=0;for(let i=-R;i<=R;i++)v+=x[y*w+Math.max(0,Math.min(w-1,i))];for(let i=0;i<w;i++){t[y*w+i]=v/(2*R+1);v+=x[y*w+Math.min(w-1,i+R+1)]-x[y*w+Math.max(0,i-R)]}}
+    for(let i=0;i<w;i++){let v=0;for(let j=-R;j<=R;j++)v+=t[Math.max(0,Math.min(h-1,j))*w+i];for(let y=0;y<h;y++){o[y*w+i]=v/(2*R+1);v+=t[Math.min(h-1,y+R+1)*w+i]-t[Math.max(0,y-R)*w+i]}}x=o}return x};
+  const fine=blur(g,1),wide=blur(g,8),tone=blur(g,3),ss=(l,m,v)=>{const t=Math.max(0,Math.min(1,(v-l)/(m-l)));return t*t*(3-2*t)};
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,line=Math.min(1,(fine[i]+14)/(wide[i]+14))**1.5,t=ss(45,130,tone[i]),hatch=(Math.sin((x+y*.9+7*Math.sin(y/41)+4*Math.sin(x/29))*.5)+1)/2;
+    // 亮部留白帶一點原色,暗部用同色系的斜線鋪滿
+    const light=(.93+.07*ss(120,215,tone[i]))*(.18+.82*line),p=[a[i*4],a[i*4+1],a[i*4+2]],l=lum(...p);
+    for(let k=0;k<3;k++){const warm=(.55*[255,251,242][k]+.45*Math.min(255,p[k]*232/Math.max(l,90)))*light,dk=34+(p[k]-l)*.8+14*ss(10,80,fine[i])+20*hatch*ss(4,60,fine[i]);a[i*4+k]=dk+(warm-dk)*t}}
+  d.putImageData(im,0,0);return p.sketch={...p,sketch:null,cut:c,top:p.top*u,face:{x:p.face.x*u,y:p.face.y*u,w:p.face.w*u,h:p.face.h*u}}}
 /** 人像融入:照片的明暗直接當成格子,臉部優先,其餘織進衣服與頭髮 */
 function prepPerson(o,level,seen){ // seen:上一版成品實際被讀成什麼
-  const{cut,top,face:f}=src.person,k=[11.6,10.6,9.6][level]/f.w*o.size/100,px=N/2-(f.x+f.w/2)*k+o.mx/100*N,py=7.4-top*k+o.my/100*N,box=[px,py,cut.width*k,cut.height*k];
+  const who=o.look=='sketch'?sketch(src.person):src.person,{cut,top,face:f}=who,k=[11.6,10.6,9.6][level]/f.w*o.size/100,px=N/2-(f.x+f.w/2)*k+o.mx/100*N,py=7.4-top*k+o.my/100*N,box=[px,py,cut.width*k,cut.height*k];
   const c=canvas(P,P),d=ctx(c);d.imageSmoothingQuality='high';d.drawImage(cut,...box.map(v=>v*S));const a=d.getImageData(0,0,P,P).data;
   const col=(()=>{const b=[];for(let i=0;i<a.length;i+=4)if(a[i+3]>200)b.push(a[i],a[i+1],a[i+2],255);return colours(b.length>400?b:a)})();
   const z=canvas(T*S,T*S),e=ctx(z);e.fillStyle=col.bg;e.fillRect(0,0,T*S,T*S);e.fillStyle=col.pat;for(let y=0;y<N;y+=2)e.fillRect(Q*S,(y+Q+.1)*S,P,S*.8);
@@ -187,7 +200,7 @@ function prepPerson(o,level,seen){ // seen:上一版成品實際被讀成什麼
     if(al>128){let l=0,n=0;for(let j=6;j<14;j++)for(let i=6;i<14;i++){const p=((y*S+j)*P+x*S+i)*4;l+=lum(a[p],a[p+1],a[p+2]);n++}l=tone[q]=l/n;if(l<80)dark[q]=1;else if(l>175)dark[q]=0; // 夠深、夠淺的不必猜
       const face=((x+.5-fx)/rx)**2+((y+.5-fy)/ry)**2<1;region[q]=face?2:1;target[q]=+(dark[q]>.5);weight[q]=face?8+4*Math.abs(2*dark[q]-1):.7+1.6*Math.abs(2*dark[q]-1)*(y<fy+ry*1.6?1.6:1)}
     else{target[q]=+(y%2==0&&o.pat=='wave');weight[q]=.04}}
-  return{person:1,box,region,dark,tone,target,weight,col}}
+  return{person:who,box,region,dark,tone,target,weight,col}}
 /** 照片置中:照片不修改,只要求格子去配合它的明暗;外面留一圈白 */
 function prepWin(o,R){
   const c=canvas(P,P),d=ctx(c),w=src.c.width,h=src.c.height,D=2*R*S,k=Math.max(D/w,D/h)*o.size/100;d.fillStyle='#fff';d.fillRect(0,0,P,P);d.imageSmoothingQuality='high';
@@ -255,13 +268,13 @@ function draw(pr,M,o,hard){
   const eye=(x,y,n,i)=>`<rect x="${x-(n==7?.6:.15)}" y="${y-(n==7?.6:.15)}" width="${n+(n==7?1.2:.3)}" height="${n+(n==7?1.2:.3)}" rx="1.3" fill="${col.bg}"/><rect x="${x+.5}" y="${y+.5}" width="${n-1}" height="${n-1}" rx=".7" fill="none" stroke="${col.ink}"/><rect x="${x+2}" y="${y+2}" width="${i}" height="${i}" rx=".5" fill="${col.ink}"/>`;
   const hs=o.pat=='heart';
   // 衣服與頭髮上,和照片明暗不同的格子用淺色或深色水波補上;臉部一律不補
-  let weave='';if(pr.person)for(const dk of[1,0]){const p=[],need=(y,x)=>x<N&&region[y*N+x]==1&&!finder(y,x)&&M[y*N+x]==dk&&(dk?pr.tone[y*N+x]>90:pr.tone[y*N+x]<185);
+  let weave='';if(pr.person)for(const dk of[1,0]){const p=[],need=(y,x)=>x<N&&region[y*N+x]==1&&!finder(y,x)&&M[y*N+x]==dk&&(dk?pr.tone[y*N+x]>100:pr.tone[y*N+x]<185);
     for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(need(y,x)){let e=x;while(need(y,e+1))e++;p.push(`M${x+.5} ${y+.5}`+(e==x?'h.01':Array.from({length:e-x},(_,i)=>`q.5 ${i%2?-.3:.3} 1 0`).join('')));x=e}
     weave+=`<path d="${p.join('')}" fill="none" stroke="${dk?col.ink:col.bg}" stroke-width=".74" stroke-linecap="round" stroke-linejoin="round"/>`}
   // 針點:均勻的深色布料會被誤讀成淺色,在格子交界處點一點亮光
   for(const q of pr.pins||[])weave+=`<circle cx="${q%N+(q%2?1:0)}" cy="${(q/N|0)+1}" r=".19" fill="${col.bg}"/>`;
   const body=`<path d="${wave.join('')}" fill="${hs?col.pat:'none'}" stroke="${col.pat}" stroke-width="${hs?.2:.82}" stroke-linecap="round" stroke-linejoin="round"/>${o1.join('')}${eye(0,0,7,3)+eye(N-7,0,7,3)+eye(0,N-7,7,3)+eye(32,32,5,1)}`,C=N/2;
-  if(pr.person){const cut=src.person.cut,b=pr.box,f=30,e=canvas(N*f,N*f),g=ctx(e);g.imageSmoothingQuality='high';g.drawImage(cut,...b.map(v=>v*f));
+  if(pr.person){const cut=pr.person.cut,b=pr.box,f=30,e=canvas(N*f,N*f),g=ctx(e);g.imageSmoothingQuality='high';g.drawImage(cut,...b.map(v=>v*f));
     return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${T} ${T}" width="${T*32}" height="${T*32}"><rect width="${T}" height="${T}" fill="${col.bg}"/><g transform="translate(${Q} ${Q})"><image width="${N}" height="${N}" href="${e.toDataURL('image/png')}"/>${weave}${body}</g></svg>`}
   if(pr.win){const R=pr.win,z=1000,e=canvas(z,z),g=ctx(e),f=z/(2*R),b=pr.box;g.imageSmoothingQuality='high';g.fillStyle='#fff';g.fillRect(0,0,z,z);g.drawImage(src.c,(b[0]-C+R)*f,(b[1]-C+R)*f,b[2]*f,b[3]*f);
     return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${T} ${T}" width="${T*32}" height="${T*32}"><defs><clipPath id="w"><circle cx="${C}" cy="${C}" r="${R-.1}"/></clipPath></defs><rect width="${T}" height="${T}" fill="${col.bg}"/><g transform="translate(${Q} ${Q})"><image clip-path="url(#w)" x="${C-R}" y="${C-R}" width="${2*R}" height="${2*R}" href="${e.toDataURL('image/jpeg',.93)}"/>${body}</g></svg>`}
@@ -292,7 +305,7 @@ async function make(){const id=++run,l=link(),say=t=>$('status').textContent=t;$
   if(l.err){say(l.err);$('paper').classList.add('busy');return}
   if(!window.ZXingWASM){say('試掃元件沒有載入，請檢查網路後重新整理。');return}
   say('正在把圖案排進格子');$('paper').classList.add('busy');
-  try{const o=options(),K=kind(o),prep=h=>K=='person'?prepPerson(o,h):K=='win'?prepWin(o,WIN[h]):K=='card'?prepCard(o):prepare(o);$('stylehint').textContent=HINT[K];$('tune').hidden=K=='card';
+  try{const o=options(),K=kind(o),prep=h=>K=='person'?prepPerson(o,h):K=='win'?prepWin(o,WIN[h]):K=='card'?prepCard(o):prepare(o);$('stylehint').textContent=HINT[K];$('tune').hidden=K=='card';$('artrow').hidden=K!='person';
     if(K=='person'){say('正在找出人物（第一次要下載約 10 MB 的辨識元件）');const f=await findPerson();if(id!=run)return;if(!f){say('這張照片找不到清楚的臉，請換一張，或改用「照片卡片」。');return}say('正在把人物排進格子')}
     let pr=prep(0),ok,svg,big,M,top=null;for(const k of['ink','pat','bg'])$('c-'+k).value=pr.col[k];
     M=await solve(l.bytes,pr.target,pr.weight,K=='win'||K=='person'?0:2);if(id!=run)return;
