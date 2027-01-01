@@ -48,14 +48,14 @@ button.main{background:var(--blue);color:var(--onblue);border-color:var(--blue)}
 <form id="f">
 <div><label for="url">掃描後開啟的網址</label><input type="text" id="url" inputmode="url" autocomplete="off" spellcheck="false" value="https://example.com/"><small id="urlhint"></small></div>
 <div><span class="lab">圖片</span><input type="file" id="file" accept="image/*"><label id="drop" for="file"><canvas id="thumb" width="144" height="144"></canvas><span><span id="fname">目前是示範圖</span><small>點這裡選圖，或把圖拖進來、直接貼上</small></span></label></div>
-<div><span class="lab">風格</span><div class="seg"><input type="radio" name="style" id="s-auto" value="auto" checked><label for="s-auto">自動判斷</label><input type="radio" name="style" id="s-art" value="art"><label for="s-art">線稿、標誌</label><input type="radio" name="style" id="s-win" value="win"><label for="s-win">照片置中</label><input type="radio" name="style" id="s-card" value="card"><label for="s-card">照片卡片</label><input type="radio" name="style" id="s-photo" value="photo"><label for="s-photo">滿版圓點</label></div><small id="stylehint" style="margin-top:6px"></small></div>
+<div><span class="lab">風格</span><div class="seg"><input type="radio" name="style" id="s-auto" value="auto" checked><label for="s-auto">自動判斷</label><input type="radio" name="style" id="s-art" value="art"><label for="s-art">線稿、標誌</label><input type="radio" name="style" id="s-person" value="person"><label for="s-person">人像融入</label><input type="radio" name="style" id="s-win" value="win"><label for="s-win">照片置中</label><input type="radio" name="style" id="s-card" value="card"><label for="s-card">照片卡片</label><input type="radio" name="style" id="s-photo" value="photo"><label for="s-photo">滿版圓點</label></div><small id="stylehint" style="margin-top:6px"></small></div>
 <div class="rows" id="tune"><label for="size">大小</label><input type="range" id="size" min="40" max="220" value="100"><label for="mx">左右</label><input type="range" id="mx" min="-50" max="50" value="0"><label for="my">上下</label><input type="range" id="my" min="-50" max="50" value="0"><label for="th">深色範圍</label><input type="range" id="th" min="-60" max="60" value="0"></div>
 <div><span class="lab">背景花紋</span><div class="seg"><input type="radio" name="pat" id="p-wave" value="wave" checked><label for="p-wave">水波</label><input type="radio" name="pat" id="p-dot" value="dot"><label for="p-dot">圓點</label><input type="radio" name="pat" id="p-heart" value="heart"><label for="p-heart">愛心</label></div></div>
 <div class="cols"><label><input type="color" id="c-ink" value="#1d2a44">定位框</label><label><input type="color" id="c-pat" value="#35507a">花紋</label><label><input type="color" id="c-bg" value="#fffdf7">底色</label></div>
 <div class="btns"><button id="reset" type="button">還原調整與顏色</button></div>
 </form>
 </main>
-<script src="vendor/jsQR.js"></script>
+<script src="vendor/zxing-reader.js"></script>
 <script id="engine">
 // QR 求解器(QArt 原理):網址後面的填充位元可任意更改,解方程式讓格子盡量等於圖片。版本固定 6-L(41x41)。
 function engine(){
@@ -140,7 +140,7 @@ const pick=n=>document.querySelector(`input[name=${n}]:checked`).value;
 function options(){return{style:pick('style'),pat:pick('pat'),size:+$('size').value,mx:+$('mx').value,my:+$('my').value,th:+$('th').value}}
 
 const kind=o=>o.style!='auto'?o.style:src.info.plain&&src.info.colors<70?'art':'card';
-const HINT={art:'主體完整保留，周圍的格子變成花紋。',win:'照片原樣放在中間，不加點也不改色。網址越短越好掃，可用大小、左右、上下調整取景。',card:'完整照片在上，QR Code 在下，最好掃，人像建議用這個。',photo:'照片鋪滿並加上圓點，適合風景或圖案，不適合人像。'};
+const HINT={person:'人物去背後長進 QR Code，臉上不放任何記號，需要的格子織進頭髮和衣服。適合單人、臉部清楚的照片。',art:'主體完整保留，周圍的格子變成花紋。',win:'照片原樣放在中間，不加點也不改色。網址越短越好掃，可用大小、左右、上下調整取景。',card:'完整照片在上，QR Code 在下，最好掃，人像建議用這個。',photo:'照片鋪滿並加上圓點，適合風景或圖案，不適合人像。'};
 const T=N+2*Q,WIN=[12,10.8,9.8,9,8.2]; // 圓窗半徑:從大試到小
 /** 照片取出主色,配給定位框與花紋 */
 function colours(d){let s=[0,0,0],n=0,k=[0,0,0],m=0;for(let i=0;i<d.length;i+=28){const p=[d[i],d[i+1],d[i+2]],l=lum(...p),q=(Math.max(...p)-Math.min(...p))**2;if(l<90){p.forEach((v,j)=>k[j]+=v*(q+20));m+=q+20}p.forEach((v,j)=>s[j]+=v*q);n+=q}
@@ -155,6 +155,39 @@ function readDark(c,shift){
     for(let y=0;y<N;y++)for(let x=0;x<N;x++){const X=Math.floor((x+Q+.5)*w/T),Y=Math.floor((y+Q+.5)*w/T),bx=Math.max(2,Math.min(B-3,X>>3)),by=Math.max(2,Math.min(B-3,Y>>3));let t=0;for(let j=-2;j<3;j++)for(let i=-2;i<3;i++)t+=bp[(by+j)*B+bx+i];
       const l=g[Y*w+X];vote[y*N+x]+=(l<=t/25+shift?1:0)+(l<132+shift?.35:0)}}
   return vote.map(v=>v/sizes.length/1.35)}
+/** 找出人物輪廓與臉的位置;全部在瀏覽器裡執行,每張圖只算一次 */
+let vision;
+async function findPerson(){
+  if(src.person!==undefined)return src.person;const me=src;
+  vision??=(async()=>{const at=p=>new URL('vendor/mediapipe/'+p,document.baseURI).href,m=await import(at('vision_bundle.js')),fs={wasmLoaderPath:at('vision_wasm_internal.js'),wasmBinaryPath:at('vision_wasm_internal.wasm')};
+    const base=p=>({baseOptions:{modelAssetPath:at(p),delegate:'CPU'},runningMode:'IMAGE'});
+    return{seg:await m.ImageSegmenter.createFromOptions(fs,{...base('selfie_segmenter.tflite'),outputConfidenceMasks:true,outputCategoryMask:false}),face:await m.FaceDetector.createFromOptions(fs,base('blaze_face.tflite'))}})();
+  let v;try{v=await vision}catch(e){vision=null;throw e}
+  const faces=v.face.detect(me.c).detections.map(d=>d.boundingBox).sort((a,b)=>b.width-a.width);if(!faces.length)return me.person=null;
+  const b=faces[0],w=me.c.width,h=me.c.height;
+  // 只切人物附近來去背,邊緣比較細
+  const k=b.width*7,cx=b.originX+b.width/2,x0=Math.max(0,Math.round(cx-k/2)),y0=Math.max(0,Math.round(b.originY-b.height*1.6)),x1=Math.min(w,Math.round(cx+k/2)),y1=Math.min(h,Math.round(y0+k)),c=canvas(x1-x0,y1-y0),d=ctx(c);
+  d.drawImage(me.c,-x0,-y0);const res=v.seg.segment(c),m=res.confidenceMasks[res.confidenceMasks.length-1],q=m.getAsFloat32Array(),mc=canvas(m.width,m.height),mi=new ImageData(m.width,m.height);
+  for(let i=0;i<q.length;i++)mi.data[i*4+3]=255*q[i];ctx(mc).putImageData(mi,0,0);res.close?.();
+  const a=mi.data;let top=m.height;for(let y=0;y<m.height&&top==m.height;y++){let n=0;for(let x=0;x<m.width;x++)n+=a[(y*m.width+x)*4+3]>128;if(n>m.width*.02)top=y}
+  // 先縮小再放大讓輪廓平滑,最後收緊邊緣
+  const lo=canvas(200,Math.round(200*c.height/c.width)),ld=ctx(lo);ld.imageSmoothingQuality='high';ld.drawImage(mc,0,0,lo.width,lo.height);const up=canvas(c.width,c.height),ud=ctx(up);ud.imageSmoothingQuality='high';ud.drawImage(lo,0,0,c.width,c.height);
+  const ua=ud.getImageData(0,0,c.width,c.height).data,ci=d.getImageData(0,0,c.width,c.height);for(let i=3;i<ua.length;i+=4){const t=Math.max(0,Math.min(1,(ua[i]/255-.5)/.25));ci.data[i]=255*t*t*(3-2*t)}d.putImageData(ci,0,0);
+  return me.person={cut:c,top:top*c.height/m.height,face:{x:b.originX-x0,y:b.originY-y0,w:b.width,h:b.height}}}
+/** 人像融入:照片的明暗直接當成格子,臉部優先,其餘織進衣服與頭髮 */
+function prepPerson(o,level,seen){ // seen:上一版成品實際被讀成什麼
+  const{cut,top,face:f}=src.person,k=[11.6,10.6,9.6][level]/f.w*o.size/100,px=N/2-(f.x+f.w/2)*k+o.mx/100*N,py=7.4-top*k+o.my/100*N,box=[px,py,cut.width*k,cut.height*k];
+  const c=canvas(P,P),d=ctx(c);d.imageSmoothingQuality='high';d.drawImage(cut,...box.map(v=>v*S));const a=d.getImageData(0,0,P,P).data;
+  const col=(()=>{const b=[];for(let i=0;i<a.length;i+=4)if(a[i+3]>200)b.push(a[i],a[i+1],a[i+2],255);return colours(b.length>400?b:a)})();
+  const z=canvas(T*S,T*S),e=ctx(z);e.fillStyle=col.bg;e.fillRect(0,0,T*S,T*S);e.fillStyle=col.pat;for(let y=0;y<N;y+=2)e.fillRect(Q*S,(y+Q+.1)*S,P,S*.8);
+  const g=canvas(P,P),h=ctx(g);h.drawImage(c,0,0);h.globalCompositeOperation='source-in';h.fillStyle=col.bg;h.fillRect(0,0,P,P);for(const[i,j]of[[-1,0],[1,0],[0,-1]])e.drawImage(g,(Q+i*.7)*S,(Q+j*.7)*S);e.drawImage(c,Q*S,Q*S);
+  const dark=readDark(z,o.th/2);if(seen)for(let i=0;i<N*N;i++)dark[i]=.3*dark[i]+.7*seen[i];const tone=new Float32Array(N*N),target=new Uint8Array(N*N),weight=new Float32Array(N*N),region=new Uint8Array(N*N);
+  const fx=px+(f.x+f.w/2)*k,fy=py+(f.y+f.h*.5)*k,rx=f.w*k*.56,ry=f.h*k*.64;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){const q=y*N+x,al=a[((y*S+S/2)*P+x*S+S/2)*4+3];
+    if(al>128){let l=0,n=0;for(let j=6;j<14;j++)for(let i=6;i<14;i++){const p=((y*S+j)*P+x*S+i)*4;l+=lum(a[p],a[p+1],a[p+2]);n++}l=tone[q]=l/n;if(l<80)dark[q]=1;else if(l>175)dark[q]=0; // 夠深、夠淺的不必猜
+      const face=((x+.5-fx)/rx)**2+((y+.5-fy)/ry)**2<1;region[q]=face?2:1;target[q]=+(dark[q]>.5);weight[q]=face?8+4*Math.abs(2*dark[q]-1):.7+1.6*Math.abs(2*dark[q]-1)*(y<fy+ry*1.6?1.6:1)}
+    else{target[q]=+(y%2==0&&o.pat=='wave');weight[q]=.04}}
+  return{person:1,box,region,dark,tone,target,weight,col}}
 /** 照片置中:照片不修改,只要求格子去配合它的明暗;外面留一圈白 */
 function prepWin(o,R){
   const c=canvas(P,P),d=ctx(c),w=src.c.width,h=src.c.height,D=2*R*S,k=Math.max(D/w,D/h)*o.size/100;d.fillStyle='#fff';d.fillRect(0,0,P,P);d.imageSmoothingQuality='high';
@@ -200,7 +233,7 @@ function prepare(o){
 const HEART='c-.16-.3-.56-.22-.56.1c0 .26.34.46.56.66c.22-.2.56-.4.56-.66c0-.32-.4-.4-.56-.1z';
 /** 組成 SVG;hard 越大,格子的記號越明顯 */
 function draw(pr,M,o,hard){
-  const{art,im,L,th,region,reg,col,dark}=pr,plain=pr.win||pr.card,a=plain?null:new Uint8ClampedArray(im.data),bg=rgb(col.bg),ink=rgb(col.ink),hi=205,dk=[95,82,65][hard],lt=[178,195,212][hard];
+  const{art,im,L,th,region,reg,col,dark}=pr,plain=pr.win||pr.card||pr.person,a=plain?null:new Uint8ClampedArray(im.data),bg=rgb(col.bg),ink=rgb(col.ink),hi=205,dk=[95,82,65][hard],lt=[178,195,212][hard];
   if(!plain)for(let i=0;i<P*P;i++){let p=[a[i*4],a[i*4+1],a[i*4+2]];
     if(!reg[i])p=bg;else if(art)p=L[i]<th?(dark?darker(p.map(v=>v*.45),70):darker(p,75)):dark?bg:lighter(p,hi);
     else p=L[i]<th?darker(p,dk):lighter(p,lt);
@@ -221,7 +254,15 @@ function draw(pr,M,o,hard){
     if(!M[q]&&l<up)o1.push(`<circle cx="${X}" cy="${Y}" r="${R}" fill="${hex(toLum(v.map((t,i)=>art?t*.25+bg[i]*.75:t),art?245:240))}"/>`)}
   const eye=(x,y,n,i)=>`<rect x="${x-(n==7?.6:.15)}" y="${y-(n==7?.6:.15)}" width="${n+(n==7?1.2:.3)}" height="${n+(n==7?1.2:.3)}" rx="1.3" fill="${col.bg}"/><rect x="${x+.5}" y="${y+.5}" width="${n-1}" height="${n-1}" rx=".7" fill="none" stroke="${col.ink}"/><rect x="${x+2}" y="${y+2}" width="${i}" height="${i}" rx=".5" fill="${col.ink}"/>`;
   const hs=o.pat=='heart';
+  // 衣服與頭髮上,和照片明暗不同的格子用淺色或深色水波補上;臉部一律不補
+  let weave='';if(pr.person)for(const dk of[1,0]){const p=[],need=(y,x)=>x<N&&region[y*N+x]==1&&!finder(y,x)&&M[y*N+x]==dk&&(dk?pr.tone[y*N+x]>90:pr.tone[y*N+x]<185);
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(need(y,x)){let e=x;while(need(y,e+1))e++;p.push(`M${x+.5} ${y+.5}`+(e==x?'h.01':Array.from({length:e-x},(_,i)=>`q.5 ${i%2?-.3:.3} 1 0`).join('')));x=e}
+    weave+=`<path d="${p.join('')}" fill="none" stroke="${dk?col.ink:col.bg}" stroke-width=".74" stroke-linecap="round" stroke-linejoin="round"/>`}
+  // 針點:均勻的深色布料會被誤讀成淺色,在格子交界處點一點亮光
+  for(const q of pr.pins||[])weave+=`<circle cx="${q%N+(q%2?1:0)}" cy="${(q/N|0)+1}" r=".19" fill="${col.bg}"/>`;
   const body=`<path d="${wave.join('')}" fill="${hs?col.pat:'none'}" stroke="${col.pat}" stroke-width="${hs?.2:.82}" stroke-linecap="round" stroke-linejoin="round"/>${o1.join('')}${eye(0,0,7,3)+eye(N-7,0,7,3)+eye(0,N-7,7,3)+eye(32,32,5,1)}`,C=N/2;
+  if(pr.person){const cut=src.person.cut,b=pr.box,f=30,e=canvas(N*f,N*f),g=ctx(e);g.imageSmoothingQuality='high';g.drawImage(cut,...b.map(v=>v*f));
+    return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${T} ${T}" width="${T*32}" height="${T*32}"><rect width="${T}" height="${T}" fill="${col.bg}"/><g transform="translate(${Q} ${Q})"><image width="${N}" height="${N}" href="${e.toDataURL('image/png')}"/>${weave}${body}</g></svg>`}
   if(pr.win){const R=pr.win,z=1000,e=canvas(z,z),g=ctx(e),f=z/(2*R),b=pr.box;g.imageSmoothingQuality='high';g.fillStyle='#fff';g.fillRect(0,0,z,z);g.drawImage(src.c,(b[0]-C+R)*f,(b[1]-C+R)*f,b[2]*f,b[3]*f);
     return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${T} ${T}" width="${T*32}" height="${T*32}"><defs><clipPath id="w"><circle cx="${C}" cy="${C}" r="${R-.1}"/></clipPath></defs><rect width="${T}" height="${T}" fill="${col.bg}"/><g transform="translate(${Q} ${Q})"><image clip-path="url(#w)" x="${C-R}" y="${C-R}" width="${2*R}" height="${2*R}" href="${e.toDataURL('image/jpeg',.93)}"/>${body}</g></svg>`}
   if(pr.card){const ih=T*src.c.height/src.c.width,k=.66,H=ih+T*k;
@@ -229,10 +270,17 @@ function draw(pr,M,o,hard){
   return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${T} ${T}" width="${T*32}" height="${T*32}"><rect width="${T}" height="${T}" fill="${col.bg}"/><g transform="translate(${Q} ${Q})"><image width="${N}" height="${N}" href="${c.toDataURL('image/png')}"/><path d="${wave.join('')}" fill="${hs?col.pat:'none'}" stroke="${col.pat}" stroke-width="${hs?.2:.82}" stroke-linecap="round" stroke-linejoin="round"/>${o1.join('')}${eye(0,0,7,3)+eye(N-7,0,7,3)+eye(0,N-7,7,3)+eye(32,32,5,1)}</g></svg>`}
 
 const load=u=>new Promise((r,j)=>{const i=new Image;i.onload=()=>r(i);i.onerror=j;i.src=u});
-/** 實際解碼:原尺寸、縮小、模糊、旋轉 */
-function scans(big,text){
-  const t=(w,rot,blur,bin)=>{const c=canvas(w,w),d=ctx(c);d.fillStyle='#fff';d.fillRect(0,0,w,w);let s=big;if(blur){s=canvas(blur,blur);const e=ctx(s);e.imageSmoothingQuality='high';const q=blur/Math.max(big.width,big.height);e.fillStyle='#fff';e.fillRect(0,0,blur,blur);e.drawImage(big,(blur-big.width*q)/2,(blur-big.height*q)/2,big.width*q,big.height*q)}d.translate(w/2,w/2);d.rotate(rot);const k=rot?.82:1;d.imageSmoothingQuality='high';const q=w*k/Math.max(s.width,s.height);d.drawImage(s,-s.width*q/2,-s.height*q/2,s.width*q,s.height*q);const m=d.getImageData(0,0,w,w);if(bin)for(let i=0;i<m.data.length;i+=4){const v=lum(m.data[i],m.data[i+1],m.data[i+2])<140?0:255;m.data[i]=m.data[i+1]=m.data[i+2]=v}return jsQR(m.data,w,w)?.data===text};
-  const z=big.height>big.width?big.height/big.width*1.5:1;return[t(Math.round(800*z),0),t(Math.round(300*z),0),t(Math.round(600*z),0,Math.round(170*z)),t(Math.round(600*z),.2),t(Math.round(400*z),0,0,1),t(Math.round(450*z),0)]}
+/** 用 ZXing 實際解碼:各種尺寸、模糊、旋轉、傾斜、純黑白 */
+if(window.ZXingWASM)ZXingWASM.setZXingModuleOverrides({locateFile:p=>new URL('vendor/'+p,document.baseURI).href});
+async function scans(big,text){
+  const z=big.height>big.width?big.height/big.width*1.5:1,out=[];
+  for(const[w0,rot=0,skew=0,blur=0,bin=0]of[[800],[300],[600,0,0,200],[600,.2],[420,0,0,0,1],[1000],[240],[360,-.1,.12],[300,.06,-.1],[450,.35],[700,-.15,.1,330]]){
+    const w=Math.round(w0*z),c=canvas(w,w),d=ctx(c);d.fillStyle='#fff';d.fillRect(0,0,w,w);let im=big;
+    if(blur){const u=Math.round(blur*z),q=u/Math.max(big.width,big.height);im=canvas(Math.round(big.width*q),Math.round(big.height*q));const e=ctx(im);e.imageSmoothingQuality='high';e.drawImage(big,0,0,im.width,im.height)}
+    const k=rot||skew?.78:1,q=w*k/Math.max(im.width,im.height);d.translate(w/2,w/2);d.rotate(rot);d.transform(1,skew,0,1-Math.abs(skew),0,0);d.imageSmoothingQuality='high';d.drawImage(im,-im.width*q/2,-im.height*q/2,im.width*q,im.height*q);
+    const m=d.getImageData(0,0,w,w);if(bin)for(let i=0;i<m.data.length;i+=4){const v=lum(m.data[i],m.data[i+1],m.data[i+2])<130?0:255;m.data[i]=m.data[i+1]=m.data[i+2]=v}
+    const res=await ZXingWASM.readBarcodes(m,{formats:['QRCode'],tryHarder:true,maxNumberOfSymbols:1});out.push(res[0]?.text===text)}
+  return out}
 
 const TRACK=/^(utm_\w+|fbclid|gclid|igshid|igsh|msclkid|mc_eid)$/;
 function link(){let s=$('url').value.trim();if(!s)return{err:'請先輸入網址。'};if(!/^[a-z][a-z0-9+.-]*:/i.test(s))s='https://'+s;let u;try{u=new URL(s)}catch{return{err:'這個網址格式不對，請再檢查一次。'}}
@@ -242,15 +290,19 @@ function link(){let s=$('url').value.trim();if(!s)return{err:'請先輸入網址
 
 async function make(){const id=++run,l=link(),say=t=>$('status').textContent=t;$('urlhint').textContent=l.note||'';result=null;$('png').disabled=$('svg').disabled=true;
   if(l.err){say(l.err);$('paper').classList.add('busy');return}
-  if(typeof jsQR!='function'){say('試掃元件沒有載入，請檢查網路後重新整理。');return}
+  if(!window.ZXingWASM){say('試掃元件沒有載入，請檢查網路後重新整理。');return}
   say('正在把圖案排進格子');$('paper').classList.add('busy');
-  try{const o=options(),K=kind(o),prep=h=>K=='win'?prepWin(o,WIN[h]):K=='card'?prepCard(o):prepare(o);$('stylehint').textContent=HINT[K];$('tune').hidden=K=='card';
+  try{const o=options(),K=kind(o),prep=h=>K=='person'?prepPerson(o,h):K=='win'?prepWin(o,WIN[h]):K=='card'?prepCard(o):prepare(o);$('stylehint').textContent=HINT[K];$('tune').hidden=K=='card';
+    if(K=='person'){say('正在找出人物（第一次要下載約 10 MB 的辨識元件）');const f=await findPerson();if(id!=run)return;if(!f){say('這張照片找不到清楚的臉，請換一張，或改用「照片卡片」。');return}say('正在把人物排進格子')}
     let pr=prep(0),ok,svg,big,M,top=null;for(const k of['ink','pat','bg'])$('c-'+k).value=pr.col[k];
-    M=await solve(l.bytes,pr.target,pr.weight,K=='win'?0:2);if(id!=run)return;
-    for(let h=0;h<(K=='win'?WIN.length:3);h++){if(h&&K=='win'){pr=prep(h);M=await solve(l.bytes,pr.target,pr.weight,0);if(id!=run)return}svg=draw(pr,M,o,Math.min(h,2));const im=await load('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));big=canvas(im.width,im.height);ctx(big).drawImage(im,0,0);if(id!=run)return;ok=scans(big,l.text);const c=ok.filter(Boolean).length;if(!top||c>top.c)top={c,ok,svg,big};if(c==ok.length)break}
+    M=await solve(l.bytes,pr.target,pr.weight,K=='win'||K=='person'?0:2);if(id!=run)return;
+    for(let h=0;h<(K=='win'?WIN.length:K=='person'?6:3);h++){if(h&&(K=='win'||K=='person')){pr=K=='person'?prepPerson(o,h>>1,h%2?pr.seen:null):prep(h);M=await solve(l.bytes,pr.target,pr.weight,0);if(id!=run)return}
+      for(let pass=0;pass<4;pass++){svg=draw(pr,M,o,Math.min(h,2));const im=await load('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));big=canvas(im.width,im.height);ctx(big).drawImage(im,0,0);if(id!=run)return;
+        if(K!='person')break;pr.seen=readDark(big,0);pr.pins??=new Set;const n=pr.pins.size;for(let q=0;q<N*N;q++)if(pr.region[q]==1&&M[q]&&pr.seen[q]<.72&&(q%N+(q/N|0))%2==0)pr.pins.add(q);if(pr.pins.size==n)break}
+      ok=await scans(big,l.text);if(id!=run)return;const c=ok.filter(Boolean).length;if(!top||c>top.c)top={c,ok,svg,big};if(c==ok.length)break}
     ({ok,svg,big}=top);
     const n=ok.filter(Boolean).length;$('out').src=big.toDataURL('image/png');$('paper').classList.remove('busy');
-    say(n==ok.length?'掃得到。原尺寸、縮小、模糊、旋轉、純黑白都試過了，印刷前請再用手機確認一次。':n?`${ok.length-n} 項試掃沒過，可能不好掃。${K=='win'?'建議改用「照片卡片」，或':'試試'}調整深色範圍、縮小圖片或加深顏色。`:'掃不到。請調整深色範圍、換對比更強的顏色，或換一張圖。');
+    say(n==ok.length?'掃得到。縮小、模糊、旋轉、傾斜、純黑白都試過了，印刷前請再用手機確認一次。':n?`${ok.length} 項試掃過了 ${n} 項，${n>=ok.length-2?'大致可用，但最好印大一點。':'可能不好掃。'}${K=='win'||K=='person'?'建議改用「照片卡片」，或':'試試'}調整深色範圍、縮小圖片或加深顏色。`:'掃不到。請調整深色範圍、換對比更強的顏色，或換一張圖。');
     if(n){result={svg,big};$('png').disabled=$('svg').disabled=false}
   }catch(e){console.error(e);if(id==run)say('這張圖處理失敗，請換一張 PNG 或 JPG 試試。')}}
 const later=()=>{clearTimeout(timer);timer=setTimeout(make,250)};
