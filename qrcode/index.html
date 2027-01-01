@@ -140,7 +140,7 @@ function inspect(c){const d=ctx(c).getImageData(0,0,c.width,c.height).data,w=c.w
 const pick=n=>document.querySelector(`input[name=${n}]:checked`).value;
 function options(){return{style:pick('style'),pat:pick('pat'),look:pick('look'),size:+$('size').value,mx:+$('mx').value,my:+$('my').value,th:+$('th').value}}
 
-const kind=o=>o.style!='auto'?o.style:src.info.plain&&src.info.colors<70?'art':'card';
+const kind=o=>o.style!='auto'?o.style:findDrawn()?'person':src.info.plain&&src.info.colors<70?'art':'card';
 const HINT={person:'人物去背後長進 QR Code，臉上不放任何記號，需要的格子織進頭髮和衣服。適合單人、臉部清楚的照片。',art:'主體完整保留，周圍的格子變成花紋。',win:'照片原樣放在中間，不加點也不改色。網址越短越好掃，可用大小、左右、上下調整取景。',card:'完整照片在上，QR Code 在下，最好掃，人像建議用這個。',photo:'照片鋪滿並加上圓點，適合風景或圖案，不適合人像。'};
 const T=N+2*Q,WIN=[12,10.8,9.8,9,8.2]; // 圓窗半徑:從大試到小
 /** 照片取出主色,配給定位框與花紋 */
@@ -156,10 +156,24 @@ function readDark(c,shift){
     for(let y=0;y<N;y++)for(let x=0;x<N;x++){const X=Math.floor((x+Q+.5)*w/T),Y=Math.floor((y+Q+.5)*w/T),bx=Math.max(2,Math.min(B-3,X>>3)),by=Math.max(2,Math.min(B-3,Y>>3));let t=0;for(let j=-2;j<3;j++)for(let i=-2;i<3;i++)t+=bp[(by+j)*B+bx+i];
       const l=g[Y*w+X];vote[y*N+x]+=(l<=t/25+shift?1:0)+(l<132+shift?.35:0)}}
   return vote.map(v=>v/sizes.length/1.35)}
+/** 單色背景的人物插畫:從四周去背,再找膚色的臉;不需要辨識模型。不是人物就回傳 null */
+function findDrawn(){
+  if(src.drawn!==undefined)return src.drawn;src.drawn=null;if(!src.info.plain)return null;
+  const[sx,sy,sw,sh]=src.info.box,c=canvas(sw,sh),d=ctx(c);d.drawImage(src.c,-sx,-sy);const im=d.getImageData(0,0,sw,sh),a=im.data,bg=src.info.bg,n=sw*sh,out=new Uint8Array(n),st=[];
+  const isBg=i=>Math.abs(a[i*4]-bg[0])+Math.abs(a[i*4+1]-bg[1])+Math.abs(a[i*4+2]-bg[2])<70,push=i=>{if(!out[i]&&isBg(i)){out[i]=1;st.push(i)}};
+  for(let x=0;x<sw;x++){push(x);push(n-1-x)}for(let y=0;y<sh;y++){push(y*sw);push(y*sw+sw-1)}
+  while(st.length){const i=st.pop(),x=i%sw;if(x)push(i-1);if(x<sw-1)push(i+1);if(i>=sw)push(i-sw);if(i<n-sw)push(i+sw)}
+  const skin=i=>{const R=a[i*4],G=a[i*4+1],B=a[i*4+2];return!out[i]&&R>=G&&G>=B&&R-B>18&&R-B<90&&lum(R,G,B)>165},seen=new Uint8Array(n);let best=null;
+  for(let i=0;i<n;i+=7)if(!seen[i]&&skin(i)){let m=0,x0=sw,x1=0,y0=sh,y1=0;const q=[i];seen[i]=1;while(q.length){const p=q.pop(),x=p%sw,y=p/sw|0;m++;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);for(const t of[x?p-1:-1,x<sw-1?p+1:-1,p-sw,p+sw])if(t>=0&&t<n&&!seen[t]&&skin(t)){seen[t]=1;q.push(t)}}if(!best||m>best.m)best={m,x:x0,y:y0,w:x1-x0,h:y1-y0}}
+  let area=0;for(let i=0;i<n;i++)area+=!out[i];const mid=best&&(best.x+best.w/2)/sw;
+  if(!best||best.m<area*.06||best.m<best.w*best.h*.45||mid<.25||mid>.75||best.y+best.h/2>sh*.7)return null;
+  // 邊緣往內收一點,避免白邊
+  for(let i=0;i<n;i++)if(out[i])a[i*4+3]=0;else{const x=i%sw;if(x&&out[i-1]||x<sw-1&&out[i+1]||i>=sw&&out[i-sw]||i<n-sw&&out[i+sw])a[i*4+3]=130}
+  d.putImageData(im,0,0);return src.drawn={cut:c,top:0,drawn:1,face:{x:best.x,y:best.y,w:best.w,h:best.h}}}
 /** 找出人物輪廓與臉的位置;全部在瀏覽器裡執行,每張圖只算一次 */
 let vision;
 async function findPerson(){
-  if(src.person!==undefined)return src.person;const me=src;
+  if(src.person!==undefined)return src.person;const me=src;if(findDrawn())return me.person=me.drawn;
   vision??=(async()=>{const at=p=>new URL('vendor/mediapipe/'+p,document.baseURI).href,m=await import(at('vision_bundle.js')),fs={wasmLoaderPath:at('vision_wasm_internal.js'),wasmBinaryPath:at('vision_wasm_internal.wasm')};
     const base=p=>({baseOptions:{modelAssetPath:at(p),delegate:'CPU'},runningMode:'IMAGE'});
     return{seg:await m.ImageSegmenter.createFromOptions(fs,{...base('selfie_segmenter.tflite'),outputConfidenceMasks:true,outputCategoryMask:false}),face:await m.FaceDetector.createFromOptions(fs,base('blaze_face.tflite'))}})();
@@ -189,18 +203,18 @@ function sketch(p){
   d.putImageData(im,0,0);return p.sketch={...p,sketch:null,cut:c,top:p.top*u,face:{x:p.face.x*u,y:p.face.y*u,w:p.face.w*u,h:p.face.h*u}}}
 /** 人像融入:照片的明暗直接當成格子,臉部優先,其餘織進衣服與頭髮 */
 function prepPerson(o,level,seen){ // seen:上一版成品實際被讀成什麼
-  const who=o.look=='sketch'?sketch(src.person):src.person,{cut,top,face:f}=who,k=[11.6,10.6,9.6][level]/f.w*o.size/100,px=N/2-(f.x+f.w/2)*k+o.mx/100*N,py=7.4-top*k+o.my/100*N,box=[px,py,cut.width*k,cut.height*k];
+  const who=o.look=='sketch'&&!src.person.drawn?sketch(src.person):src.person,{cut,top,face:f}=who,k=(who.drawn?Math.min(33.8/cut.height,37/cut.width)*[1,.94,.88][level]:[11.6,10.6,9.6][level]/f.w)*o.size/100,px=N/2-(who.drawn?cut.width/2:f.x+f.w/2)*k+o.mx/100*N,py=(who.drawn?N-cut.height*k:7.4-top*k)+o.my/100*N,box=[px,py,cut.width*k,cut.height*k];
   const c=canvas(P,P),d=ctx(c);d.imageSmoothingQuality='high';d.drawImage(cut,...box.map(v=>v*S));const a=d.getImageData(0,0,P,P).data;
   const col=(()=>{const b=[];for(let i=0;i<a.length;i+=4)if(a[i+3]>200)b.push(a[i],a[i+1],a[i+2],255);return colours(b.length>400?b:a)})();
   const z=canvas(T*S,T*S),e=ctx(z);e.fillStyle=col.bg;e.fillRect(0,0,T*S,T*S);e.fillStyle=col.pat;for(let y=0;y<N;y+=2)e.fillRect(Q*S,(y+Q+.1)*S,P,S*.8);
   const g=canvas(P,P),h=ctx(g);h.drawImage(c,0,0);h.globalCompositeOperation='source-in';h.fillStyle=col.bg;h.fillRect(0,0,P,P);for(const[i,j]of[[-1,0],[1,0],[0,-1]])e.drawImage(g,(Q+i*.7)*S,(Q+j*.7)*S);e.drawImage(c,Q*S,Q*S);
-  const dark=readDark(z,o.th/2);if(seen)for(let i=0;i<N*N;i++)dark[i]=.3*dark[i]+.7*seen[i];const tone=new Float32Array(N*N),target=new Uint8Array(N*N),weight=new Float32Array(N*N),region=new Uint8Array(N*N);
-  const fx=px+(f.x+f.w/2)*k,fy=py+(f.y+f.h*.5)*k,rx=f.w*k*.56,ry=f.h*k*.64;
+  const dark=readDark(z,o.th/2);if(seen)for(let i=0;i<N*N;i++)dark[i]=.3*dark[i]+.7*seen[i];const tone=new Float32Array(N*N),hue=[],target=new Uint8Array(N*N),weight=new Float32Array(N*N),region=new Uint8Array(N*N);
+  const fx=px+(f.x+f.w/2)*k,fy=py+(f.y+f.h*.5)*k,rx=f.w*k*(who.drawn?.53:.56),ry=f.h*k*(who.drawn?.52:.64);
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){const q=y*N+x,al=a[((y*S+S/2)*P+x*S+S/2)*4+3];
-    if(al>128){let l=0,n=0;for(let j=6;j<14;j++)for(let i=6;i<14;i++){const p=((y*S+j)*P+x*S+i)*4;l+=lum(a[p],a[p+1],a[p+2]);n++}l=tone[q]=l/n;if(l<80)dark[q]=1;else if(l>175)dark[q]=0; // 夠深、夠淺的不必猜
-      const face=((x+.5-fx)/rx)**2+((y+.5-fy)/ry)**2<1;region[q]=face?2:1;target[q]=+(dark[q]>.5);weight[q]=face?8+4*Math.abs(2*dark[q]-1):.7+1.6*Math.abs(2*dark[q]-1)*(y<fy+ry*1.6?1.6:1)}
+    if(al>128){let l=0,n=0;for(let j=6;j<14;j++)for(let i=6;i<14;i++){const p=((y*S+j)*P+x*S+i)*4;l+=lum(a[p],a[p+1],a[p+2]);n++}l=tone[q]=l/n;{const p=((y*S+S/2)*P+x*S+S/2)*4;hue[q]=[a[p],a[p+1],a[p+2]]}if(l<80)dark[q]=1;else if(l>175)dark[q]=0; // 夠深、夠淺的不必猜
+      const e=who.drawn?4:2,face=Math.abs((x+.5-fx)/rx)**e+Math.abs((y+.5-fy)/ry)**e<1;region[q]=face?2:1;target[q]=+(dark[q]>.5);weight[q]=face?8+4*Math.abs(2*dark[q]-1):.7+1.6*Math.abs(2*dark[q]-1)*(y<fy+ry*1.6?1.6:1)}
     else{target[q]=+(y%2==0&&o.pat=='wave');weight[q]=.04}}
-  return{person:who,box,region,dark,tone,target,weight,col}}
+  return{person:who,box,region,dark,tone,hue,target,weight,col}}
 /** 照片置中:照片不修改,只要求格子去配合它的明暗;外面留一圈白 */
 function prepWin(o,R){
   const c=canvas(P,P),d=ctx(c),w=src.c.width,h=src.c.height,D=2*R*S,k=Math.max(D/w,D/h)*o.size/100;d.fillStyle='#fff';d.fillRect(0,0,P,P);d.imageSmoothingQuality='high';
@@ -272,7 +286,7 @@ function draw(pr,M,o,hard){
     for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(need(y,x)){let e=x;while(need(y,e+1))e++;p.push(`M${x+.5} ${y+.5}`+(e==x?'h.01':Array.from({length:e-x},(_,i)=>`q.5 ${i%2?-.3:.3} 1 0`).join('')));x=e}
     weave+=`<path d="${p.join('')}" fill="none" stroke="${dk?col.ink:col.bg}" stroke-width=".74" stroke-linecap="round" stroke-linejoin="round"/>`}
   // 針點:均勻的深色布料會被誤讀成淺色,在格子交界處點一點亮光
-  for(const q of pr.pins||[])weave+=`<circle cx="${q%N+(q%2?1:0)}" cy="${(q/N|0)+1}" r=".19" fill="${col.bg}"/>`;
+  for(const q of pr.pins||[])if(region[q+(q%2?1:-1)])weave+=`<circle cx="${q%N+(q%2?1:0)}" cy="${(q/N|0)+1}" r=".2" fill="${hex(toLum(pr.hue[q],118))}"/>`;
   const body=`<path d="${wave.join('')}" fill="${hs?col.pat:'none'}" stroke="${col.pat}" stroke-width="${hs?.2:.82}" stroke-linecap="round" stroke-linejoin="round"/>${o1.join('')}${eye(0,0,7,3)+eye(N-7,0,7,3)+eye(0,N-7,7,3)+eye(32,32,5,1)}`,C=N/2;
   if(pr.person){const cut=pr.person.cut,b=pr.box,f=30,e=canvas(N*f,N*f),g=ctx(e);g.imageSmoothingQuality='high';g.drawImage(cut,...b.map(v=>v*f));
     return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${T} ${T}" width="${T*32}" height="${T*32}"><rect width="${T}" height="${T}" fill="${col.bg}"/><g transform="translate(${Q} ${Q})"><image width="${N}" height="${N}" href="${e.toDataURL('image/png')}"/>${weave}${body}</g></svg>`}
@@ -305,13 +319,13 @@ async function make(){const id=++run,l=link(),say=t=>$('status').textContent=t;$
   if(l.err){say(l.err);$('paper').classList.add('busy');return}
   if(!window.ZXingWASM){say('試掃元件沒有載入，請檢查網路後重新整理。');return}
   say('正在把圖案排進格子');$('paper').classList.add('busy');
-  try{const o=options(),K=kind(o),prep=h=>K=='person'?prepPerson(o,h):K=='win'?prepWin(o,WIN[h]):K=='card'?prepCard(o):prepare(o);$('stylehint').textContent=HINT[K];$('tune').hidden=K=='card';$('artrow').hidden=K!='person';
-    if(K=='person'){say('正在找出人物（第一次要下載約 10 MB 的辨識元件）');const f=await findPerson();if(id!=run)return;if(!f){say('這張照片找不到清楚的臉，請換一張，或改用「照片卡片」。');return}say('正在把人物排進格子')}
+  try{const o=options(),K=kind(o),prep=h=>K=='person'?prepPerson(o,h):K=='win'?prepWin(o,WIN[h]):K=='card'?prepCard(o):prepare(o);$('stylehint').textContent=HINT[K];$('tune').hidden=K=='card';$('artrow').hidden=K!='person'||!!findDrawn();$('stylehint').textContent=K=='person'&&findDrawn()?'人物插畫直接長進 QR Code，臉上不放任何記號。':HINT[K];
+    if(K=='person'){if(!findDrawn())say('正在找出人物（第一次要下載約 10 MB 的辨識元件）');const f=await findPerson();if(id!=run)return;if(!f){say('這張照片找不到清楚的臉，請換一張，或改用「照片卡片」。');return}say('正在把人物排進格子')}
     let pr=prep(0),ok,svg,big,M,top=null;for(const k of['ink','pat','bg'])$('c-'+k).value=pr.col[k];
     M=await solve(l.bytes,pr.target,pr.weight,K=='win'||K=='person'?0:2);if(id!=run)return;
     for(let h=0;h<(K=='win'?WIN.length:K=='person'?6:3);h++){if(h&&(K=='win'||K=='person')){pr=K=='person'?prepPerson(o,h>>1,h%2?pr.seen:null):prep(h);M=await solve(l.bytes,pr.target,pr.weight,0);if(id!=run)return}
       for(let pass=0;pass<4;pass++){svg=draw(pr,M,o,Math.min(h,2));const im=await load('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));big=canvas(im.width,im.height);ctx(big).drawImage(im,0,0);if(id!=run)return;
-        if(K!='person')break;pr.seen=readDark(big,0);pr.pins??=new Set;const n=pr.pins.size;for(let q=0;q<N*N;q++)if(pr.region[q]==1&&M[q]&&pr.seen[q]<.72&&(q%N+(q/N|0))%2==0)pr.pins.add(q);if(pr.pins.size==n)break}
+        if(K!='person')break;pr.seen=readDark(big,0);pr.pins??=new Set;const n=pr.pins.size;for(let q=0;q<N*N;q++)if(pr.region[q]==1&&M[q]&&pr.seen[q]<.55&&(q%N+(q/N|0))%2==0)pr.pins.add(q);if(pr.pins.size==n)break}
       ok=await scans(big,l.text);if(id!=run)return;const c=ok.filter(Boolean).length;if(!top||c>top.c)top={c,ok,svg,big};if(c==ok.length)break}
     ({ok,svg,big}=top);
     const n=ok.filter(Boolean).length;$('out').src=big.toDataURL('image/png');$('paper').classList.remove('busy');
