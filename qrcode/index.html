@@ -13,7 +13,7 @@ h1{font-size:clamp(32px,4.6vw,50px);line-height:1.05;margin:0 0 6px;font-weight:
 p{margin:0}
 form{display:grid;gap:18px}
 #stage{position:sticky;top:16px}
-#paper{background:#fff;aspect-ratio:1;display:grid;place-items:center;box-shadow:10px 10px 0 var(--line);border:2px solid var(--line)}
+#paper{background:#fff;min-height:200px;display:grid;place-items:center;box-shadow:10px 10px 0 var(--line);border:2px solid var(--line)}
 #paper img{width:100%;display:block}#paper.busy img{opacity:.35}
 #status{margin:22px 0 12px;min-height:1.6em}
 label,.lab{display:block;margin-bottom:4px}
@@ -30,7 +30,7 @@ small{font-size:14px;display:block}
 .seg input:checked+label{background:var(--blue);color:var(--onblue);border-color:var(--blue)}
 .seg input:focus-visible+label{outline:3px solid var(--blue);outline-offset:2px}
 .rows{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 14px;align-items:center}
-.rows label{margin:0}input[type=range]{width:100%;height:44px;accent-color:var(--blue);margin:0}
+.rows[hidden]{display:none}.rows label{margin:0}input[type=range]{width:100%;height:44px;accent-color:var(--blue);margin:0}
 .cols{display:flex;gap:18px;flex-wrap:wrap}.cols label{margin:0;display:flex;gap:8px;align-items:center}
 input[type=color]{width:44px;height:44px;padding:2px;border:2px solid var(--line);border-radius:8px;background:var(--card)}
 button{font:inherit;min-height:48px;padding:0 20px;border-radius:8px;border:2px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
@@ -48,8 +48,8 @@ button.main{background:var(--blue);color:var(--onblue);border-color:var(--blue)}
 <form id="f">
 <div><label for="url">掃描後開啟的網址</label><input type="text" id="url" inputmode="url" autocomplete="off" spellcheck="false" value="https://example.com/"><small id="urlhint"></small></div>
 <div><span class="lab">圖片</span><input type="file" id="file" accept="image/*"><label id="drop" for="file"><canvas id="thumb" width="144" height="144"></canvas><span><span id="fname">目前是示範圖</span><small>點這裡選圖，或把圖拖進來、直接貼上</small></span></label></div>
-<div><span class="lab">風格</span><div class="seg"><input type="radio" name="style" id="s-auto" value="auto" checked><label for="s-auto">自動判斷</label><input type="radio" name="style" id="s-art" value="art"><label for="s-art">線稿、標誌</label><input type="radio" name="style" id="s-photo" value="photo"><label for="s-photo">照片、全彩圖</label></div></div>
-<div class="rows"><label for="size">大小</label><input type="range" id="size" min="40" max="220" value="100"><label for="mx">左右</label><input type="range" id="mx" min="-50" max="50" value="0"><label for="my">上下</label><input type="range" id="my" min="-50" max="50" value="0"><label for="th">深色範圍</label><input type="range" id="th" min="-60" max="60" value="0"></div>
+<div><span class="lab">風格</span><div class="seg"><input type="radio" name="style" id="s-auto" value="auto" checked><label for="s-auto">自動判斷</label><input type="radio" name="style" id="s-art" value="art"><label for="s-art">線稿、標誌</label><input type="radio" name="style" id="s-win" value="win"><label for="s-win">照片置中</label><input type="radio" name="style" id="s-card" value="card"><label for="s-card">照片卡片</label><input type="radio" name="style" id="s-photo" value="photo"><label for="s-photo">滿版圓點</label></div><small id="stylehint" style="margin-top:6px"></small></div>
+<div class="rows" id="tune"><label for="size">大小</label><input type="range" id="size" min="40" max="220" value="100"><label for="mx">左右</label><input type="range" id="mx" min="-50" max="50" value="0"><label for="my">上下</label><input type="range" id="my" min="-50" max="50" value="0"><label for="th">深色範圍</label><input type="range" id="th" min="-60" max="60" value="0"></div>
 <div><span class="lab">背景花紋</span><div class="seg"><input type="radio" name="pat" id="p-wave" value="wave" checked><label for="p-wave">水波</label><input type="radio" name="pat" id="p-dot" value="dot"><label for="p-dot">圓點</label><input type="radio" name="pat" id="p-heart" value="heart"><label for="p-heart">愛心</label></div></div>
 <div class="cols"><label><input type="color" id="c-ink" value="#1d2a44">定位框</label><label><input type="color" id="c-pat" value="#35507a">花紋</label><label><input type="color" id="c-bg" value="#fffdf7">底色</label></div>
 <div class="btns"><button id="reset" type="button">還原調整與顏色</button></div>
@@ -79,7 +79,7 @@ function engine(){
   const codewords=data=>{const b=[data.slice(0,DATA),data.slice(DATA)],e=b.map(ecc),s=[];for(let i=0;i<DATA;i++)s.push(b[0][i],b[1][i]);for(let i=0;i<EC;i++)s.push(e[0][i],e[1][i]);return s};
   const pack=s=>{const o=new Uint32Array(W);s.forEach((v,i)=>o[i>>2]|=v<<(24-8*(i&3)));return o},bit=(a,c)=>a[c>>5]>>>(31-(c&31))&1;
   const maxBytes=BLK*DATA-2;
-  function solve(bytes,target,weight){
+  function solve(bytes,target,weight,spend=2){
     const bits=[0,1,0,0];const push=(v,n)=>{for(let i=n-1;i>=0;i--)bits.push(v>>i&1)};push(bytes.length,8);bytes.forEach(b=>push(b,8));
     for(let i=0;i<4&&bits.length<BITS;i++)bits.push(0);const fixed=bits.length,data=Array(BLK*DATA).fill(0);bits.forEach((b,i)=>data[i>>3]|=b<<(7-i%8));
     const start=pack(codewords(data)),units=[];
@@ -104,7 +104,7 @@ function engine(){
     // 每個區塊故意讓 2 個碼字出錯換取好看(最多可修復 9 個)
     const out=Uint8Array.from({length:NB},(_,c)=>bit(best.cur,c));
     for(let b=0;b<BLK;b++){const e=[];for(let i=b;i<TOTAL;i+=BLK){let v=0;for(let c=i*8;c<i*8+8;c++)if(out[c]!=best.want[c])v+=w[c];e.push([v,i])}
-      e.sort((p,q)=>q[0]-p[0]).slice(0,2).forEach(([v,i])=>{if(v>1)for(let c=i*8;c<i*8+8;c++)if(w[c]>.3)out[c]=best.want[c]})}
+      e.sort((p,q)=>q[0]-p[0]).slice(0,spend).forEach(([v,i])=>{if(v>1)for(let c=i*8;c<i*8+8;c++)if(w[c]>.3)out[c]=best.want[c]})}
     const M=base.slice();out.forEach((v,c)=>M[POS[c]]=v^(MASK[best.m](POS[c]/N|0,POS[c]%N)?1:0));
     for(let i=NB;i<POS.length;i++)M[POS[i]]=+MASK[best.m](POS[i]/N|0,POS[i]%N);format(M,best.m);return M}
   return{N,func,solve,maxBytes}}
@@ -117,9 +117,9 @@ const toLum=(c,t)=>{const l=lum(...c);if(l>t)return c.map(v=>v*t/l);const k=(t-l
 const darker=(c,t)=>lum(...c)>t?toLum(c,t):c,lighter=(c,t)=>lum(...c)<t?toLum(c,t):c;
 const canvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h}),ctx=c=>c.getContext('2d',{willReadFrequently:true});
 let src,name='目前是示範圖',custom={},result=null,run=0,timer;
-const worker=new Worker(URL.createObjectURL(new Blob([engine.toString()+';const E=engine();onmessage=e=>postMessage({id:e.data.id,M:E.solve(e.data.bytes,e.data.target,e.data.weight)})'],{type:'text/javascript'})));
+const worker=new Worker(URL.createObjectURL(new Blob([engine.toString()+';const E=engine();onmessage=e=>postMessage({id:e.data.id,M:E.solve(e.data.bytes,e.data.target,e.data.weight,e.data.spend)})'],{type:'text/javascript'})));
 const jobs={};worker.onmessage=e=>{jobs[e.data.id]?.(e.data.M);delete jobs[e.data.id]};
-const solve=(id,bytes,target,weight)=>new Promise(r=>{jobs[id]=r;worker.postMessage({id,bytes,target,weight})});
+let jobNo=0;const solve=(bytes,target,weight,spend)=>new Promise(r=>{const id=++jobNo;jobs[id]=r;worker.postMessage({id,bytes,target,weight,spend})});
 
 function sample(){const c=canvas(1000,800),d=ctx(c);d.fillStyle='#fff';d.fillRect(0,0,1000,800);d.lineWidth=34;d.lineCap=d.lineJoin='round';d.strokeStyle='#1d2a44';d.fillStyle='#ffd9a0';
   d.beginPath();d.moveTo(195,440);d.lineTo(170,60);d.lineTo(380,200);d.lineTo(620,200);d.lineTo(830,60);d.lineTo(805,440);d.bezierCurveTo(800,860,200,860,195,440);d.fill();d.stroke();
@@ -132,14 +132,48 @@ function inspect(c){const d=ctx(c).getImageData(0,0,c.width,c.height).data,w=c.w
   const med=[0,1,2].map(k=>px.map(p=>d[p+k]).sort((a,b)=>a-b)[px.length>>1]),near=px.filter(p=>Math.abs(d[p]-med[0])+Math.abs(d[p+1]-med[1])+Math.abs(d[p+2]-med[2])<60).length/px.length;
   // 去掉單色邊後的主體範圍
   let x0=w,y0=h,x1=0,y1=0;if(near>.8)for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){const p=(y*w+x)*4;if(Math.abs(d[p]-med[0])+Math.abs(d[p+1]-med[1])+Math.abs(d[p+2]-med[2])>75){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}}
-  const plain=near>.8&&x1>x0&&y1>y0;return{plain,bg:med,box:plain?[x0,y0,x1-x0+2,y1-y0+2]:[0,0,w,h]}}
+  const plain=near>.8&&x1>x0&&y1>y0;// 顏色種類多代表是照片,單色背景的人像也不當成標誌處理
+  const bins=new Map;let tot=0;for(let i=0;i<d.length;i+=4*13){const k=(d[i]>>4)<<8|(d[i+1]>>4)<<4|d[i+2]>>4;bins.set(k,(bins.get(k)||0)+1);tot++}
+  const colors=[...bins.values()].filter(n=>n>tot*.0008).length;return{plain,colors,bg:med,box:plain?[x0,y0,x1-x0+2,y1-y0+2]:[0,0,w,h]}}
 
 const pick=n=>document.querySelector(`input[name=${n}]:checked`).value;
 function options(){return{style:pick('style'),pat:pick('pat'),size:+$('size').value,mx:+$('mx').value,my:+$('my').value,th:+$('th').value}}
 
+const kind=o=>o.style!='auto'?o.style:src.info.plain&&src.info.colors<70?'art':'card';
+const HINT={art:'主體完整保留，周圍的格子變成花紋。',win:'照片原樣放在中間，不加點也不改色。網址越短越好掃，可用大小、左右、上下調整取景。',card:'完整照片在上，QR Code 在下，最好掃，人像建議用這個。',photo:'照片鋪滿並加上圓點，適合風景或圖案，不適合人像。'};
+const T=N+2*Q,WIN=[12,10.8,9.8,9,8.2]; // 圓窗半徑:從大試到小
+/** 照片取出主色,配給定位框與花紋 */
+function colours(d){let s=[0,0,0],n=0,k=[0,0,0],m=0;for(let i=0;i<d.length;i+=28){const p=[d[i],d[i+1],d[i+2]],l=lum(...p),q=(Math.max(...p)-Math.min(...p))**2;if(l<90){p.forEach((v,j)=>k[j]+=v*(q+20));m+=q+20}p.forEach((v,j)=>s[j]+=v*q);n+=q}
+  s=n?s.map(v=>v/n):[90,70,60];k=m?k.map(v=>v/m):s;return{ink:custom['c-ink']||hex(darker(k,50)),pat:custom['c-pat']||hex(darker(s,95)),bg:custom['c-bg']||'#fffdf7'}}
+/** 模擬掃描器的局部黑白化:8x8 像素一區,門檻取鄰近 5x5 區的平均。回傳每格判為深色的比例 */
+function readDark(c,shift){
+  const vote=new Float32Array(N*N),sizes=[3,4,5.5,7,9,12,16,20];
+  for(const m of sizes){const w=Math.round(T*m),k=canvas(w,w),d=ctx(k);d.imageSmoothingQuality='high';d.drawImage(c,0,0,w,w);const a=d.getImageData(0,0,w,w).data,g=new Float32Array(w*w);for(let i=0;i<w*w;i++)g[i]=lum(a[i*4],a[i*4+1],a[i*4+2]);
+    const B=Math.ceil(w/8),bp=new Float32Array(B*B);
+    for(let y=0;y<B;y++)for(let x=0;x<B;x++){const X=Math.min(x*8,w-8),Y=Math.min(y*8,w-8);let sum=0,mn=255,mx=0;for(let j=0;j<8;j++)for(let i=0;i<8;i++){const v=g[(Y+j)*w+X+i];sum+=v;mn=Math.min(mn,v);mx=Math.max(mx,v)}
+      let v=sum/64;if(mx-mn<=24){v=mn/2;if(x&&y){const n=(bp[(y-1)*B+x]+2*bp[y*B+x-1]+bp[(y-1)*B+x-1])/4;if(mn<n)v=n}}bp[y*B+x]=v}
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){const X=Math.floor((x+Q+.5)*w/T),Y=Math.floor((y+Q+.5)*w/T),bx=Math.max(2,Math.min(B-3,X>>3)),by=Math.max(2,Math.min(B-3,Y>>3));let t=0;for(let j=-2;j<3;j++)for(let i=-2;i<3;i++)t+=bp[(by+j)*B+bx+i];
+      const l=g[Y*w+X];vote[y*N+x]+=(l<=t/25+shift?1:0)+(l<132+shift?.35:0)}}
+  return vote.map(v=>v/sizes.length/1.35)}
+/** 照片置中:照片不修改,只要求格子去配合它的明暗;外面留一圈白 */
+function prepWin(o,R){
+  const c=canvas(P,P),d=ctx(c),w=src.c.width,h=src.c.height,D=2*R*S,k=Math.max(D/w,D/h)*o.size/100;d.fillStyle='#fff';d.fillRect(0,0,P,P);d.imageSmoothingQuality='high';
+  const box=[(P-w*k)/2+o.mx/100*D,(P-h*k)/2+o.my/100*D,w*k,h*k];d.drawImage(src.c,...box);
+  const a=d.getImageData(0,0,P,P).data,target=new Uint8Array(N*N),weight=new Float32Array(N*N).fill(.04),region=new Uint8Array(N*N);
+  // 試擺:照片放進圓窗,外圍先用條紋代替
+  const z=canvas(T*S,T*S),e=ctx(z);e.fillStyle='#fffdf7';e.fillRect(0,0,T*S,T*S);e.fillStyle='#4a3a34';for(let y=0;y<N;y+=2)e.fillRect(Q*S,(y+Q+.1)*S,P,S*.8);
+  e.fillStyle='#fffdf7';e.beginPath();e.arc(T*S/2,T*S/2,(R+.9)*S,0,7);e.fill();e.save();e.beginPath();e.arc(T*S/2,T*S/2,(R-.1)*S,0,7);e.clip();e.drawImage(c,Q*S,Q*S);e.restore();
+  const dark=readDark(z,o.th/2);
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){const q=y*N+x,r=Math.hypot(x+.5-N/2,y+.5-N/2);
+    if(r<=R-.1){region[q]=1;target[q]=+(dark[q]>.5);weight[q]=.5+3*Math.abs(2*dark[q]-1)}
+    else if(r<=R+.8)weight[q]=.45;
+    else target[q]=+(y%2==0&&o.pat=='wave')}
+  return{win:R,box:box.map(v=>v/S),region,target,weight,col:colours(a)}}
+function prepCard(o){const c=canvas(200,200),d=ctx(c);d.drawImage(src.c,0,0,200,200);return{card:1,region:new Uint8Array(N*N),target:Uint8Array.from({length:N*N},(_,i)=>+((i/N|0)%2==0&&o.pat=='wave')),weight:new Float32Array(N*N).fill(.5),col:colours(d.getImageData(0,0,200,200).data)}}
+
 /** 擺好圖片,換成「每格想要黑或白」以及上色後的底圖 */
 function prepare(o){
-  const inf=src.info,art=o.style=='art'||o.style=='auto'&&inf.plain,[sx,sy,sw,sh]=art?inf.box:[0,0,src.c.width,src.c.height];
+  const inf=src.info,art=kind(o)=='art',[sx,sy,sw,sh]=art?inf.box:[0,0,src.c.width,src.c.height];
   const c=canvas(P,P),d=ctx(c),paper=inf.plain?inf.bg:[255,255,255];d.fillStyle=hex(paper);d.fillRect(0,0,P,P);
   const fit=art?Math.min(35*S/sw,25.5*S/sh):Math.max(P/sw,P/sh),k=fit*o.size/100,dw=sw*k,dh=sh*k;
   d.imageSmoothingQuality='high';d.drawImage(src.c,sx,sy,sw,sh,(P-dw)/2+o.mx/100*P,(P-dh)/2+o.my/100*P,dw,dh);
@@ -166,12 +200,12 @@ function prepare(o){
 const HEART='c-.16-.3-.56-.22-.56.1c0 .26.34.46.56.66c.22-.2.56-.4.56-.66c0-.32-.4-.4-.56-.1z';
 /** 組成 SVG;hard 越大,格子的記號越明顯 */
 function draw(pr,M,o,hard){
-  const{art,im,L,th,region,reg,col,dark}=pr,a=new Uint8ClampedArray(im.data),bg=rgb(col.bg),ink=rgb(col.ink),hi=205,dk=[95,82,65][hard],lt=[178,195,212][hard];
-  for(let i=0;i<P*P;i++){let p=[a[i*4],a[i*4+1],a[i*4+2]];
+  const{art,im,L,th,region,reg,col,dark}=pr,plain=pr.win||pr.card,a=plain?null:new Uint8ClampedArray(im.data),bg=rgb(col.bg),ink=rgb(col.ink),hi=205,dk=[95,82,65][hard],lt=[178,195,212][hard];
+  if(!plain)for(let i=0;i<P*P;i++){let p=[a[i*4],a[i*4+1],a[i*4+2]];
     if(!reg[i])p=bg;else if(art)p=L[i]<th?(dark?darker(p.map(v=>v*.45),70):darker(p,75)):dark?bg:lighter(p,hi);
     else p=L[i]<th?darker(p,dk):lighter(p,lt);
     a[i*4]=p[0];a[i*4+1]=p[1];a[i*4+2]=p[2];a[i*4+3]=255}
-  const c=canvas(P,P);ctx(c).putImageData(new ImageData(a,P,P),0,0);
+  const c=canvas(P,P);if(!plain)ctx(c).putImageData(new ImageData(a,P,P),0,0);
   const finder=(y,x)=>y<8&&(x<8||x>=N-8)||y>=N-8&&x<8||y>=32&&y<37&&x>=32&&x<37,o1=[],wave=[];
   const avg=(x,y)=>{let s=[0,0,0],n=0;for(let j=5;j<15;j++)for(let i=5;i<15;i++){const p=((y*S+j)*P+x*S+i)*4;s[0]+=a[p];s[1]+=a[p+1];s[2]+=a[p+2];n++}return s.map(v=>v/n)};
   const R=[.38,.43,.48][hard],lo=art?115:dk+12,up=art?165:lt-12;
@@ -181,18 +215,24 @@ function draw(pr,M,o,hard){
       if(o.pat=='dot'){wave.push(`M${X} ${Y}h.01`);continue}
       let e=x;while(e+1<N&&M[y*N+e+1]&&!region[y*N+e+1]&&!finder(y,e+1))e++;
       wave.push(`M${X} ${Y}`+(e==x?'h.01':Array.from({length:e-x},(_,i)=>`q.5 ${i%2?-.3:.3} 1 0`).join('')));x=e;continue}
+    if(plain)continue;
     const v=avg(x,y),l=lum(...v);
     if(M[q]&&l>lo)o1.push(`<circle cx="${X}" cy="${Y}" r="${R+(art?.04:0)}" fill="${art?col.ink:hex(toLum(v,55))}"/>`);
     if(!M[q]&&l<up)o1.push(`<circle cx="${X}" cy="${Y}" r="${R}" fill="${hex(toLum(v.map((t,i)=>art?t*.25+bg[i]*.75:t),art?245:240))}"/>`)}
   const eye=(x,y,n,i)=>`<rect x="${x-(n==7?.6:.15)}" y="${y-(n==7?.6:.15)}" width="${n+(n==7?1.2:.3)}" height="${n+(n==7?1.2:.3)}" rx="1.3" fill="${col.bg}"/><rect x="${x+.5}" y="${y+.5}" width="${n-1}" height="${n-1}" rx=".7" fill="none" stroke="${col.ink}"/><rect x="${x+2}" y="${y+2}" width="${i}" height="${i}" rx=".5" fill="${col.ink}"/>`;
-  const T=N+2*Q,hs=o.pat=='heart';
+  const hs=o.pat=='heart';
+  const body=`<path d="${wave.join('')}" fill="${hs?col.pat:'none'}" stroke="${col.pat}" stroke-width="${hs?.2:.82}" stroke-linecap="round" stroke-linejoin="round"/>${o1.join('')}${eye(0,0,7,3)+eye(N-7,0,7,3)+eye(0,N-7,7,3)+eye(32,32,5,1)}`,C=N/2;
+  if(pr.win){const R=pr.win,z=1000,e=canvas(z,z),g=ctx(e),f=z/(2*R),b=pr.box;g.imageSmoothingQuality='high';g.fillStyle='#fff';g.fillRect(0,0,z,z);g.drawImage(src.c,(b[0]-C+R)*f,(b[1]-C+R)*f,b[2]*f,b[3]*f);
+    return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${T} ${T}" width="${T*32}" height="${T*32}"><defs><clipPath id="w"><circle cx="${C}" cy="${C}" r="${R-.1}"/></clipPath></defs><rect width="${T}" height="${T}" fill="${col.bg}"/><g transform="translate(${Q} ${Q})"><image clip-path="url(#w)" x="${C-R}" y="${C-R}" width="${2*R}" height="${2*R}" href="${e.toDataURL('image/jpeg',.93)}"/>${body}</g></svg>`}
+  if(pr.card){const ih=T*src.c.height/src.c.width,k=.66,H=ih+T*k;
+    return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${T} ${H}" width="${T*32}" height="${Math.round(H*32)}"><rect width="${T}" height="${H}" fill="${col.bg}"/><image width="${T}" height="${ih}" href="${src.c.toDataURL('image/jpeg',.93)}"/><g transform="translate(${T*(1-k)/2+Q*k} ${ih+Q*k}) scale(${k})">${body}</g></svg>`}
   return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${T} ${T}" width="${T*32}" height="${T*32}"><rect width="${T}" height="${T}" fill="${col.bg}"/><g transform="translate(${Q} ${Q})"><image width="${N}" height="${N}" href="${c.toDataURL('image/png')}"/><path d="${wave.join('')}" fill="${hs?col.pat:'none'}" stroke="${col.pat}" stroke-width="${hs?.2:.82}" stroke-linecap="round" stroke-linejoin="round"/>${o1.join('')}${eye(0,0,7,3)+eye(N-7,0,7,3)+eye(0,N-7,7,3)+eye(32,32,5,1)}</g></svg>`}
 
 const load=u=>new Promise((r,j)=>{const i=new Image;i.onload=()=>r(i);i.onerror=j;i.src=u});
 /** 實際解碼:原尺寸、縮小、模糊、旋轉 */
 function scans(big,text){
-  const t=(w,rot,blur,bin)=>{const c=canvas(w,w),d=ctx(c);d.fillStyle='#fff';d.fillRect(0,0,w,w);let s=big;if(blur){s=canvas(blur,blur);const e=ctx(s);e.imageSmoothingQuality='high';e.drawImage(big,0,0,blur,blur)}d.translate(w/2,w/2);d.rotate(rot);const k=rot?.82:1;d.imageSmoothingQuality='high';d.drawImage(s,-w/2*k,-w/2*k,w*k,w*k);const m=d.getImageData(0,0,w,w);if(bin)for(let i=0;i<m.data.length;i+=4){const v=lum(m.data[i],m.data[i+1],m.data[i+2])<140?0:255;m.data[i]=m.data[i+1]=m.data[i+2]=v}return jsQR(m.data,w,w)?.data===text};
-  return[t(800,0),t(300,0),t(600,0,170),t(600,.2),t(400,0,0,1)]}
+  const t=(w,rot,blur,bin)=>{const c=canvas(w,w),d=ctx(c);d.fillStyle='#fff';d.fillRect(0,0,w,w);let s=big;if(blur){s=canvas(blur,blur);const e=ctx(s);e.imageSmoothingQuality='high';const q=blur/Math.max(big.width,big.height);e.fillStyle='#fff';e.fillRect(0,0,blur,blur);e.drawImage(big,(blur-big.width*q)/2,(blur-big.height*q)/2,big.width*q,big.height*q)}d.translate(w/2,w/2);d.rotate(rot);const k=rot?.82:1;d.imageSmoothingQuality='high';const q=w*k/Math.max(s.width,s.height);d.drawImage(s,-s.width*q/2,-s.height*q/2,s.width*q,s.height*q);const m=d.getImageData(0,0,w,w);if(bin)for(let i=0;i<m.data.length;i+=4){const v=lum(m.data[i],m.data[i+1],m.data[i+2])<140?0:255;m.data[i]=m.data[i+1]=m.data[i+2]=v}return jsQR(m.data,w,w)?.data===text};
+  const z=big.height>big.width?big.height/big.width*1.5:1;return[t(Math.round(800*z),0),t(Math.round(300*z),0),t(Math.round(600*z),0,Math.round(170*z)),t(Math.round(600*z),.2),t(Math.round(400*z),0,0,1),t(Math.round(450*z),0)]}
 
 const TRACK=/^(utm_\w+|fbclid|gclid|igshid|igsh|msclkid|mc_eid)$/;
 function link(){let s=$('url').value.trim();if(!s)return{err:'請先輸入網址。'};if(!/^[a-z][a-z0-9+.-]*:/i.test(s))s='https://'+s;let u;try{u=new URL(s)}catch{return{err:'這個網址格式不對，請再檢查一次。'}}
@@ -204,18 +244,20 @@ async function make(){const id=++run,l=link(),say=t=>$('status').textContent=t;$
   if(l.err){say(l.err);$('paper').classList.add('busy');return}
   if(typeof jsQR!='function'){say('試掃元件沒有載入，請檢查網路後重新整理。');return}
   say('正在把圖案排進格子');$('paper').classList.add('busy');
-  try{const o=options(),pr=prepare(o);for(const k of['ink','pat','bg'])$('c-'+k).value=pr.col[k];
-    const M=await solve(id,l.bytes,pr.target,pr.weight);if(id!=run)return;let ok,svg,big;
-    for(let h=0;h<3;h++){svg=draw(pr,M,o,h);const im=await load('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));big=canvas(im.width,im.height);ctx(big).drawImage(im,0,0);if(id!=run)return;ok=scans(big,l.text);if(ok.every(Boolean))break}
+  try{const o=options(),K=kind(o),prep=h=>K=='win'?prepWin(o,WIN[h]):K=='card'?prepCard(o):prepare(o);$('stylehint').textContent=HINT[K];$('tune').hidden=K=='card';
+    let pr=prep(0),ok,svg,big,M,top=null;for(const k of['ink','pat','bg'])$('c-'+k).value=pr.col[k];
+    M=await solve(l.bytes,pr.target,pr.weight,K=='win'?0:2);if(id!=run)return;
+    for(let h=0;h<(K=='win'?WIN.length:3);h++){if(h&&K=='win'){pr=prep(h);M=await solve(l.bytes,pr.target,pr.weight,0);if(id!=run)return}svg=draw(pr,M,o,Math.min(h,2));const im=await load('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));big=canvas(im.width,im.height);ctx(big).drawImage(im,0,0);if(id!=run)return;ok=scans(big,l.text);const c=ok.filter(Boolean).length;if(!top||c>top.c)top={c,ok,svg,big};if(c==ok.length)break}
+    ({ok,svg,big}=top);
     const n=ok.filter(Boolean).length;$('out').src=big.toDataURL('image/png');$('paper').classList.remove('busy');
-    say(n==5?'掃得到。原尺寸、縮小、模糊、旋轉、純黑白都試過了，印刷前請再用手機確認一次。':n?`${5-n} 項試掃沒過，可能不好掃。試試調整深色範圍、縮小圖片或加深顏色。`:'掃不到。請調整深色範圍、換對比更強的顏色，或換一張圖。');
+    say(n==ok.length?'掃得到。原尺寸、縮小、模糊、旋轉、純黑白都試過了，印刷前請再用手機確認一次。':n?`${ok.length-n} 項試掃沒過，可能不好掃。${K=='win'?'建議改用「照片卡片」，或':'試試'}調整深色範圍、縮小圖片或加深顏色。`:'掃不到。請調整深色範圍、換對比更強的顏色，或換一張圖。');
     if(n){result={svg,big};$('png').disabled=$('svg').disabled=false}
   }catch(e){console.error(e);if(id==run)say('這張圖處理失敗，請換一張 PNG 或 JPG 試試。')}}
 const later=()=>{clearTimeout(timer);timer=setTimeout(make,250)};
 
 function thumb(){const d=ctx($('thumb')),k=Math.min(144/src.c.width,144/src.c.height),w=src.c.width*k,h=src.c.height*k;d.clearRect(0,0,144,144);d.drawImage(src.c,(144-w)/2,(144-h)/2,w,h);$('fname').textContent=name}
 function use(c,n){src={c,info:inspect(c)};name=n;thumb()}
-async function take(file){if(!file)return;const u=URL.createObjectURL(file);try{const i=await load(u),iw=i.naturalWidth||800,ih=i.naturalHeight||800,k=Math.min(1,1000/Math.max(iw,ih)),c=canvas(Math.max(8,Math.round(iw*k)),Math.max(8,Math.round(ih*k))),d=ctx(c);d.fillStyle='#fff';d.fillRect(0,0,c.width,c.height);d.imageSmoothingQuality='high';d.drawImage(i,0,0,c.width,c.height);
+async function take(file){if(!file)return;const u=URL.createObjectURL(file);try{const i=await load(u),iw=i.naturalWidth||800,ih=i.naturalHeight||800,k=Math.min(1,1600/Math.max(iw,ih)),c=canvas(Math.max(8,Math.round(iw*k)),Math.max(8,Math.round(ih*k))),d=ctx(c);d.fillStyle='#fff';d.fillRect(0,0,c.width,c.height);d.imageSmoothingQuality='high';d.drawImage(i,0,0,c.width,c.height);
     custom={};for(const k of['size','mx','my','th'])$(k).value=$(k).defaultValue;use(c,file.name||'貼上的圖片');make()}catch{$('status').textContent='讀不到這個檔案，請換成 PNG 或 JPG。'}finally{URL.revokeObjectURL(u)}}
 
 $('f').addEventListener('submit',e=>{e.preventDefault();make()});
